@@ -1,0 +1,29 @@
+<div id="app">
+  <main id="left">
+    <header id="stats">
+      <div><div class="big" id="light">0</div><div class="lab"><span id="rate">0</span> light a second</div></div>
+      <div class="side">
+        <div class="res" id="resbox" hidden><b id="res">0</b><span class="lab">resonance</span></div>
+        <div class="wax" id="waxbox" hidden><b id="wax">0</b><span class="lab">wax</span></div>
+      </div>
+    </header>
+    <div id="dialbox">
+      <canvas id="dial" role="img" aria-label="The orrery. Bodies orbit the star and cross the meridian at the top."></canvas>
+      <div id="hint" aria-live="off"></div>
+      <div id="cometnote"></div>
+    </div>
+    <div id="bar">
+      <button class="btn hot" id="strike">Strike</button>
+      <div id="fervor"><div class="lab"><span>Fervor</span><span id="fervx">×1</span></div><div class="track"><div class="fill" id="fervfill"></div></div></div>
+      <button class="btn" id="align" hidden>Align all</button>
+    </div>
+    <canvas id="score" role="img" aria-label="The score: upcoming crossings for each body. Drag a row sideways to shift that body."></canvas>
+  </main>
+  <aside id="right">
+    <div id="goal"></div>
+    <div id="tabs" role="tablist"></div>
+    <div id="panel" role="tabpanel" tabindex="-1"></div>
+  </aside>
+</div>
+<div id="toasts" role="status"></div>
+<div id="veil" hidden></div>

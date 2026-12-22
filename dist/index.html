@@ -1,0 +1,973 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>body{margin:0}[hidden]{display:none!important}</style>
+<title>Meridian</title>
+<meta name="claude:search" content="Meridian is a browser incremental game about an orrery. You buy orbiting bodies, choose gears that set how often each one crosses a line, and earn light when several cross on the same beat. Prestiging records your rhythm onto a disc that plays along with the next run. Dark green enamel watch-dial look, with generated music. Also: idle game, clicker, rhythm, planets.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;700&family=Federo&display=swap">
+<style>
+/* Layout: an enamel watch dial on the left with its score below; the watchmaker's bench (tabs) on the right. */
+:root {
+  color-scheme: dark;
+  --enamel: #14473e; --deep: #0b2d28; --well: #08231f; --line: #2b6458;
+  --ivory: #f2ead3; --mist: #a9c4b6; --brass: #d8ad5f; --hand: #ff7a59; --sky: #8fd0e0;
+  --display: 'Federo', 'Gill Sans', 'Trebuchet MS', sans-serif;
+  --text: 'Alegreya Sans', 'Gill Sans', 'Segoe UI', sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body { background: var(--deep); color: var(--ivory); font: 400 16px/1.4 var(--text); font-variant-numeric: tabular-nums lining-nums; -webkit-tap-highlight-color: transparent; }
+h2, h3, p { margin: 0; }
+button, input, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+button:focus-visible, [tabindex]:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid var(--sky); outline-offset: 2px; }
+
+#app { height: 100%; display: grid; grid-template-columns: minmax(0, 1fr) minmax(400px, 456px); padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); gap: 20px; }
+#left { display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; min-width: 0; min-height: 0; padding-block: 14px; gap: 10px; }
+
+#stats { display: flex; align-items: flex-end; gap: 8px 28px; flex-wrap: wrap; }
+#stats .big { font: 400 44px/1 var(--display); letter-spacing: .01em; min-width: 4.2em; }
+#stats .lab { color: var(--mist); font-size: 15px; }
+#stats .side { display: flex; gap: 24px; margin-left: auto; }
+#stats .side b { display: block; font: 400 24px/1.1 var(--display); }
+#stats .res b { color: var(--sky); } #stats .wax b { color: var(--brass); }
+
+#dialbox { position: relative; min-height: 0; display: grid; place-items: center; }
+#dial { display: block; touch-action: none; cursor: pointer; }
+#dial.grab { cursor: grab; } #dial.grabbing { cursor: grabbing; }
+#hint { position: absolute; left: 0; bottom: 0; max-width: 15em; color: var(--ivory); font-size: 15px; pointer-events: none; }
+#hint small { color: var(--mist); font-size: 14px; display: block; }
+#cometnote { position: absolute; right: 0; bottom: 0; max-width: 13em; text-align: right; color: var(--sky); font-size: 15px; pointer-events: none; }
+
+#bar { display: flex; gap: 10px; align-items: center; }
+#fervor { flex: 1; min-width: 0; }
+#fervor .track { height: 8px; border-radius: 4px; background: var(--well); overflow: hidden; }
+#fervor .fill { height: 100%; width: 100%; transform-origin: 0 0; transform: scaleX(0); background: var(--hand); }
+#fervor .lab { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; color: var(--mist); }
+#score { display: block; width: 100%; touch-action: none; cursor: ew-resize; border-radius: 6px; }
+
+.btn { background: transparent; border: 1px solid var(--line); border-radius: 6px; padding: 8px 14px; min-height: 40px; line-height: 1.15; transition: background .12s, border-color .12s; }
+.btn:hover:not(:disabled) { border-color: var(--brass); }
+.btn:disabled { color: #7ea093; cursor: default; }
+.btn.can { background: var(--brass); border-color: var(--brass); color: #1b2a1c; }
+.btn.can:hover { background: #e8c07a; }
+.btn.hot { background: var(--hand); border-color: var(--hand); color: #2a0f08; font-weight: 700; }
+.btn.on { border-color: var(--brass); color: var(--brass); }
+.btn.sm { padding: 4px 10px; min-height: 32px; font-size: 15px; }
+
+#right { display: grid; grid-template-rows: auto auto minmax(0, 1fr); min-height: 0; min-width: 0; padding-block: 14px; }
+#goal { background: var(--enamel); border-radius: 8px; padding: 10px 14px; margin-bottom: 10px; }
+#goal span { color: var(--brass); }
+#tabs { display: flex; flex-wrap: wrap; gap: 2px 18px; border-bottom: 1px solid var(--line); }
+#tabs button { background: none; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; padding: 8px 0 7px; color: var(--mist); font: 400 17px/1.2 var(--display); }
+#tabs button[aria-selected="true"] { color: var(--ivory); border-color: var(--brass); }
+#tabs button.new::after { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--hand); margin-left: 5px; vertical-align: 6px; }
+#panel { overflow-y: auto; overscroll-behavior: contain; padding: 14px 6px 24px 0; scrollbar-color: var(--line) transparent; scrollbar-width: thin; outline: none; }
+#panel h2 { font: 400 21px/1.2 var(--display); }
+#panel h3 { font: 400 18px/1.2 var(--display); }
+.sec { display: grid; gap: 10px; } .sec + .sec { margin-top: 24px; }
+.dim { color: var(--mist); } .brass { color: var(--brass); } .sky { color: var(--sky); } .hand { color: var(--hand); }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; } .row.between { justify-content: space-between; }
+
+.body { display: grid; grid-template-columns: 46px minmax(0, 1fr) 132px; gap: 12px; align-items: center; padding: 9px 0; border-bottom: 1px solid #1d4b42; }
+.body.sel { background: linear-gradient(90deg, #1b5448, transparent); border-radius: 6px; }
+.body .nm { font: 400 18px/1.15 var(--display); }
+.body .sub { font-size: 14px; color: var(--mist); }
+.body .buy { width: 100%; padding: 6px 8px; }
+.body .buy small { display: block; font-size: 13px; opacity: .85; }
+.gear { width: 46px; height: 46px; border: 0; background: none; padding: 0; position: relative; display: grid; place-items: center; color: #10241c; font: 400 17px/1 var(--display); }
+.gear svg { position: absolute; inset: 0; width: 100%; height: 100%; } .gear i { position: relative; font-style: normal; }
+.gear:hover svg { filter: brightness(1.12); }
+.rack { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 6px; }
+.tooth { position: relative; border: 1px solid var(--line); background: none; border-radius: 6px; padding: 5px 2px 4px; min-height: 48px; display: grid; justify-items: center; align-content: center; font: 400 18px/1 var(--display); }
+.tooth small { font: 400 12.5px/1.2 var(--text); color: var(--mist); }
+.tooth.own { background: var(--enamel); } .tooth.used { border-color: var(--c); } .tooth.used small { color: var(--c); }
+.tooth.cut { border-style: dashed; color: #86a89a; } .tooth.cut.ok { color: var(--brass); border-color: var(--brass); }
+.tooth.cur { outline: 2px solid var(--ivory); } .tooth .up { color: #b9e58a; } .tooth .dn { color: #ffa28a; }
+.tooth:disabled { cursor: default; opacity: .55; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.seg button { background: none; border: 0; padding: 5px 11px; font-size: 15px; color: var(--mist); } .seg button.on { background: var(--enamel); color: var(--ivory); }
+
+.up { display: grid; grid-template-columns: minmax(0, 1fr) 116px; gap: 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid #1d4b42; }
+.up p { font-size: 15px; color: var(--mist); } .up em { font-style: normal; color: var(--sky); }
+.box { background: var(--enamel); border-radius: 8px; padding: 14px; display: grid; gap: 8px; }
+
+.atlas { display: grid; gap: 2px; font-size: 12.5px; color: var(--mist); }
+.atlas > * { aspect-ratio: 1; display: grid; place-items: center; min-width: 0; }
+.atlas button { border: 0; padding: 0; background: var(--well); border-radius: 2px; }
+.atlas .r1 { background: #2f6a5c; } .atlas .r2 { background: #6c8f56; } .atlas .r3 { background: #c79a4c; } .atlas .r4 { background: #ffd98f; }
+.atlas .off { background: #0a2823; } .atlas .cur { outline: 2px solid var(--ivory); }
+
+.disc { display: grid; grid-template-columns: 72px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid #1d4b42; }
+.disc svg { width: 72px; height: 72px; } .disc.on svg { animation: spin 12s linear infinite; }
+.presser { display: grid; grid-template-columns: 148px minmax(0, 1fr); gap: 16px; align-items: center; } .presser svg { width: 100%; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.stars { display: grid; gap: 6px; }
+.star { text-align: left; background: none; border: 1px solid var(--line); border-radius: 6px; padding: 9px 12px; display: grid; gap: 2px; }
+.star.on { border-color: var(--brass); background: var(--enamel); } .star b { font: 400 18px/1.2 var(--display); } .star span { font-size: 15px; color: var(--mist); }
+.star .pips { float: right; font: 400 14px/1.4 var(--text); color: var(--brass); }
+
+.chart { width: 100%; display: block; background: var(--well); border-radius: 8px; }
+.chart text { fill: var(--mist); font: 400 3px var(--text); text-anchor: middle; pointer-events: none; }
+.chart .node { cursor: pointer; outline: none; } .chart .node:focus-visible circle.hit { stroke: var(--sky); stroke-width: .6; }
+textarea { width: 100%; min-height: 70px; background: var(--well); border: 1px solid var(--line); border-radius: 6px; padding: 8px; font-size: 13px; word-break: break-all; }
+input[type=range] { accent-color: var(--brass); flex: 1; min-width: 120px; }
+.kv { display: grid; grid-template-columns: 1fr auto; gap: 4px 16px; } .kv dt { color: var(--mist); } .kv dd { margin: 0; text-align: right; }
+
+#toasts { position: fixed; left: 50%; top: calc(14px + env(safe-area-inset-top, 0px)); transform: translateX(-50%); display: grid; gap: 6px; justify-items: center; z-index: 5; pointer-events: none; width: min(92vw, 460px); }
+.toast { background: var(--ivory); color: #14362e; border-radius: 6px; padding: 8px 16px; box-shadow: 0 6px 24px #0006; animation: drop .25s ease-out; }
+@keyframes drop { from { transform: translateY(-10px); opacity: 0; } }
+#veil { position: fixed; inset: 0; z-index: 6; display: grid; place-items: center; padding: 20px max(16px, env(safe-area-inset-right, 0px)) 20px max(16px, env(safe-area-inset-left, 0px)); background: #061c18b8; overflow-y: auto; }
+#veil .card { max-width: 470px; background: var(--deep); border: 1px solid var(--brass); border-radius: 10px; padding: 28px 30px; display: grid; gap: 14px; }
+#veil h1 { margin: 0; font: 400 clamp(40px, 9vw, 60px)/1 var(--display); letter-spacing: .02em; } #veil h2 { font: 400 28px/1.15 var(--display); }
+#veil p { font-size: 17px; }
+
+#veil.intro { background: linear-gradient(90deg, #061c1833, #061c18a0 62%, #061c18d9); justify-items: end; } #veil.intro .card { width: min(456px, 100%); }
+@media (max-width: 960px) {
+  #veil.intro { align-items: end; background: linear-gradient(#061c1822, #061c18b0); }
+  html, body { height: auto; }
+  #app { height: auto; display: block; }
+  #left { display: flex; flex-direction: column; } #dialbox { width: 100%; }
+  #stats .big { font-size: 38px; } #stats .side { gap: 18px; }
+  #right { display: block; padding-top: 4px; } #panel { overflow: visible; padding-right: 0; }
+  #tabs { position: sticky; top: env(safe-area-inset-top, 0px); background: var(--deep); z-index: 3; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  #tabs button { white-space: nowrap; min-height: 44px; }
+  #hint, #cometnote { position: static; max-width: none; text-align: left; justify-self: start; grid-area: 2 / 1; } #dialbox { gap: 6px; grid-template-rows: auto 66px; align-items: start; }
+  body::before { content: ''; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--deep); }
+}
+@media (prefers-reduced-motion: reduce) { .disc.on svg, .toast { animation: none; } }
+</style>
+</head>
+<body>
+<div id="app">
+  <main id="left">
+    <header id="stats">
+      <div><div class="big" id="light">0</div><div class="lab"><span id="rate">0</span> light a second</div></div>
+      <div class="side">
+        <div class="res" id="resbox" hidden><b id="res">0</b><span class="lab">resonance</span></div>
+        <div class="wax" id="waxbox" hidden><b id="wax">0</b><span class="lab">wax</span></div>
+      </div>
+    </header>
+    <div id="dialbox">
+      <canvas id="dial" role="img" aria-label="The orrery. Bodies orbit the star and cross the meridian at the top."></canvas>
+      <div id="hint" aria-live="off"></div>
+      <div id="cometnote"></div>
+    </div>
+    <div id="bar">
+      <button class="btn hot" id="strike">Strike</button>
+      <div id="fervor"><div class="lab"><span>Fervor</span><span id="fervx">×1</span></div><div class="track"><div class="fill" id="fervfill"></div></div></div>
+      <button class="btn" id="align" hidden>Align all</button>
+    </div>
+    <canvas id="score" role="img" aria-label="The score: upcoming crossings for each body. Drag a row sideways to shift that body."></canvas>
+  </main>
+  <aside id="right">
+    <div id="goal"></div>
+    <div id="tabs" role="tablist"></div>
+    <div id="panel" role="tabpanel" tabindex="-1"></div>
+  </aside>
+</div>
+<div id="toasts" role="status"></div>
+<div id="veil" hidden></div>
+<script>
+/* Meridian: game rules. No DOM in here, so tools/sim.js can play the same game headlessly. */
+(function (root) {
+  'use strict';
+
+  const DISC = 48;            // cells on a record
+  const MAXG = 16;
+  const GREAT_YEAR = 5040;
+
+  const BODIES = [
+    { name: 'Mote',    cost: 4,     val: 1,     hue: '#f3ead2' },
+    { name: 'Pebble',  cost: 80,    val: 5,     hue: '#f0b35a' },
+    { name: 'Ember',   cost: 3500,   val: 32,    hue: '#f08a6c' },
+    { name: 'Tide',    cost: 2e5, val: 240,   hue: '#7fc4d8' },
+    { name: 'Moss',    cost: 2e7,   val: 2100, hue: '#a5cf6f' },
+    { name: 'Veil',    cost: 3e9,   val: 2.2e4, hue: '#c5a6e6' },
+    { name: 'Giant',   cost: 8e11, val: 3e5, hue: '#dcb27c' },
+    { name: 'Crown',   cost: 4e14,  val: 5e6,   hue: '#f2a5bd' },
+    { name: 'Exile',   cost: 5e21,  val: 4e10, hue: '#dfe9f5' },
+  ];
+  let GROW = 1.22;
+  let MILES = [10, 25, 50, 100, 150, 200, 250, 300, 400, 500, 600, 700, 800];
+
+  const TUNINGS = [
+    { id: 'tempo', name: 'Escapement', max: 10, cost: 6, mul: 2.9, desc: l => `The clockwork beats faster. Now ${(2 + .25 * l).toFixed(2)} beats a second.`, step: '+0.25 beats/s' },
+    { id: 'chord', name: 'Sympathy', max: 10, cost: 10, mul: 3.2, desc: l => `Every extra body in a conjunction multiplies more.`, step: '+0.04 chord base' },
+    { id: 'hammer', name: 'Hammer', max: 6, cost: 8, mul: 3.6, desc: l => `Full fervor is worth more. Now ×${(2 + .5 * l).toFixed(1)}.`, step: '+0.5 at full fervor' },
+    { id: 'lens', name: 'Long lens', max: 5, cost: 15, mul: 3.6, desc: l => `Comets pay more and are spotted sooner.`, step: '+30% comet light, +3 s warning' },
+    { id: 'cutter', name: 'Fine cutter', max: 4, cost: 20, mul: 5, desc: l => `Cutting new gears costs less.`, step: 'gear cost ÷5' },
+    { id: 'octave', name: 'Octaves', max: 5, cost: 25, mul: 3.4, desc: l => `A body that crosses alongside its octave (a gear twice or half its own) pays more.`, step: '+25% for octave pairs' },
+    { id: 'prime', name: 'Prime teeth', max: 5, cost: 30, mul: 3.4, desc: l => `Mounted prime gears of 5 or more (5, 7, 11, 13) raise the resonance of every syzygy.`, step: '+12% per prime gear' },
+    { id: 'beacon', name: 'Beacon', max: Infinity, cost: 40, mul: 2.2, desc: l => `The star burns brighter. All light ×${fmt(Math.pow(1.3, l))}.`, step: 'light ×1.3' },
+  ];
+
+  // Perk positions are on a 100×64 star chart.
+  const PERKS = [
+    { id: 'warm',   name: 'Warm start',    x: 12, y: 40, max: 1, cost: 2,  req: [], desc: 'Begin every run with the first three orbits already at level 10.' },
+    { id: 'keep',   name: 'Gear drawer',   x: 26, y: 24, max: 3, cost: 4, mul: 4, req: ['warm'], desc: 'Keep mounted gears after a pressing: 3, then 6, then all of them.' },
+    { id: 'slot',   name: 'Turntables',    x: 27, y: 52, max: 3, cost: 6, mul: 7, req: ['warm'], desc: 'Play one more record at the same time.' },
+    { id: 'auto',   name: 'Apprentice',    x: 41, y: 14, max: 1, cost: 12,  req: ['keep'], desc: 'An apprentice levels up your bodies for you. Switch it on in Orbits.' },
+    { id: 'pulse',  name: 'Metronome',     x: 42, y: 36, max: 2, cost: 15, mul: 5, req: ['keep'], desc: 'Fervor never falls below 30%, then 60%.' },
+    { id: 'wax',    name: 'Bright wax',    x: 43, y: 57, max: Infinity, cost: 8, mul: 2.2, req: ['slot'], desc: 'All light ×2 per level.' },
+    { id: 'chart',  name: 'Chartmaker',    x: 56, y: 22, max: 1, cost: 35, req: ['auto', 'pulse'], desc: 'Every rank in the Atlas counts double.' },
+    { id: 'tail',   name: 'Comet lure',    x: 58, y: 44, max: 1, cost: 25, req: ['pulse', 'wax'], desc: 'Comets visit twice as often.' },
+    { id: 'orbit',  name: 'Ninth orbit',   x: 71, y: 12, max: 1, cost: 120, req: ['chart'], desc: 'Room for one more body, the Exile. The Great Year needs all nine.' },
+    { id: 'over',   name: 'Overdub',       x: 73, y: 53, max: 1, cost: 220, req: ['tail'], desc: 'New records also capture the records that were playing.' },
+    { id: 'unison', name: 'Unison gear',   x: 85, y: 33, max: 1, cost: 400, req: ['orbit', 'over'], desc: 'A one-toothed gear for the rack. Its body crosses on every beat.' },
+  ];
+
+  const STARS = [
+    { id: 'ember', name: 'Ember', need: 0, rule: 'An ordinary star with no special rules.', reward: '', goals: [] },
+    { id: 'binary', name: 'Binary', need: 1, rule: 'A second meridian hangs below the star. Even gears cross both. All light ÷20.', reward: '+0.03 chord base per tier', goals: [1e11, 1e17, 1e25] },
+    { id: 'eclipse', name: 'Eclipse', need: 1, rule: 'A body that crosses alone pays nothing, and light ÷10.', reward: 'Syzygies pay +100% light per tier', goals: [1e11, 1e17, 1e25] },
+    { id: 'pulsar', name: 'Pulsar', need: 3, rule: 'Tempo ×2. Gears with fewer than 6 teeth slip and cannot be mounted. Light ÷50.', reward: '+0.25 beats/s per tier', goals: [1e12, 1e19, 1e27] },
+    { id: 'drifter', name: 'Drifter', need: 3, rule: 'Every syzygy knocks one body out of place. Light ÷10, resonance ×3.', reward: 'Resonance +40% per tier', goals: [1e12, 1e19, 1e27] },
+    { id: 'silence', name: 'Silence', need: 5, rule: 'No records and no fervor.', reward: 'All light ×3 per tier', goals: [1e13, 1e19, 1e26] },
+  ];
+  const STAR = Object.fromEntries(STARS.map(s => [s.id, s]));
+  const TUN = Object.fromEntries(TUNINGS.map(s => [s.id, s]));
+  const PERK = Object.fromEntries(PERKS.map(s => [s.id, s]));
+
+  const RANKS = [1, 25, 250, 2500];
+  const RATIO_NAMES = { '1:1': 'unison', '1:2': 'octave', '2:3': 'fifth', '3:4': 'fourth', '4:5': 'major third', '5:6': 'minor third', '3:5': 'major sixth', '5:8': 'minor sixth', '1:3': 'twelfth', '1:4': 'double octave', '1:8': 'triple octave', '1:16': 'fourth octave', '8:9': 'whole tone', '15:16': 'semitone', '4:7': 'harmonic seventh', '5:9': 'minor seventh', '8:15': 'major seventh', '6:7': 'septimal third', '5:7': 'tritone', '7:10': 'tritone' };
+
+  const gcd = (a, b) => { while (b) { const t = a % b; a = b; b = t; } return a; };
+  const lcm = (a, b) => a / gcd(a, b) * b;
+  const mod = (a, b) => ((a % b) + b) % b;
+  function interval(a, b) { const g = gcd(a, b), x = Math.min(a, b) / g, y = Math.max(a, b) / g; const name = RATIO_NAMES[`${x}:${y}`] || 'wild interval'; return { ratio: `${y}:${x}`, name, art: name[0] === 'o' ? 'an' : 'a' }; }
+
+  const SUF = ['', 'K', 'M', 'B', 'T', 'Qa', 'Qi', 'Sx', 'Sp', 'Oc', 'No', 'Dc'];
+  function fmt(x, d) {
+    if (!isFinite(x)) return '∞';
+    if (x < 0) return '-' + fmt(-x, d);
+    if (x < 1000) { if (x >= 100 || Number.isInteger(x)) return Math.floor(x).toString(); return x.toFixed(d != null ? d : x < 10 ? 2 : 1).replace(/\.?0+$/, ''); }
+    const e = Math.floor(Math.log10(x) + 1e-9), k = Math.floor(e / 3);
+    if (k < SUF.length) { const m = x / Math.pow(10, 3 * k); return (m >= 100 ? m.toFixed(0) : m >= 10 ? m.toFixed(1) : m.toFixed(2)) + SUF[k]; }
+    return (x / Math.pow(10, e)).toFixed(2) + 'e' + e;
+  }
+
+  function fresh() {
+    return {
+      v: 1, beat: 0, frac: 0, light: 4, run: 0, total: 0, res: 0, resTotal: 0, wax: 0, waxTotal: 0,
+      bodies: BODIES.map(() => ({ lvl: 0, gear: 0, phase: 0, last: 0 })),
+      gears: [4, 6], cuts: 0, fervor: 0, struck: -1, pend: -1,
+      atlas: new Array((MAXG + 1) * (MAXG + 1)).fill(0),
+      tun: {}, perks: {}, discs: [], slots: [], discNo: 0,
+      star: 'ember', mastery: {}, presses: 0,
+      comet: null, cometAt: 120, comets: 0, bestComet: 0,
+      lastSyz: 0, touch: 0, syz: 0, bestSyz: 0, autoOn: true,
+      runBeats: 0, won: 0, strikes: 0, seen: {}, started: Date.now(), saved: Date.now(), played: 0,
+    };
+  }
+
+  const G = {};   // game API
+  const t = (s, id) => s.tun[id] || 0, p = (s, id) => s.perks[id] || 0, m = (s, id) => s.mastery[id] || 0;
+  let hold = -1;  // body being dragged
+
+  G.nOrbits = s => 8 + p(s, 'orbit');
+  G.eff = (s, g) => s.star === 'binary' && g % 2 === 0 ? g / 2 : g;
+  G.mounted = s => s.bodies.filter(b => b.lvl && b.gear);
+  G.tempo = s => (2 + .25 * t(s, 'tempo') + .25 * m(s, 'pulsar')) * (s.star === 'pulsar' ? 2 : 1);
+  G.chordBase = s => 1.5 + .04 * t(s, 'chord') + .03 * m(s, 'binary');
+  G.atlasBonus = s => { let r = 0; for (const c of s.atlas) if (c) r += G.rank(c); return 1 + r * .02 * (p(s, 'chart') ? 2 : 1); };
+  G.rank = c => c >= 2500 ? 4 : c >= 250 ? 3 : c >= 25 ? 2 : c >= 1 ? 1 : 0;
+  G.starMult = s => ({ binary: 1 / 20, eclipse: 1 / 10, pulsar: 1 / 50, drifter: 1 / 10 })[s.star] || 1;
+  G.baseMult = s => G.atlasBonus(s) * Math.pow(1.3, t(s, 'beacon')) * Math.pow(2, p(s, 'wax')) * Math.pow(3, m(s, 'silence')) * G.starMult(s);
+  G.fervorMult = s => s.star === 'silence' ? 1 : 1 + s.fervor * (1 + .5 * t(s, 'hammer'));
+  G.fervorFloor = s => s.star === 'silence' ? 0 : .3 * p(s, 'pulse');
+  G.miles = l => { let k = 0; while (k < MILES.length && l >= MILES[k]) k++; return k; };
+  G.nextMile = l => MILES.find(x => x > l) || null;
+  G.bodyVal = (s, i) => BODIES[i].val * s.bodies[i].lvl * Math.pow(2, G.miles(s.bodies[i].lvl));
+  G.lvlCost = (s, i, n) => { const l = s.bodies[i].lvl, a = BODIES[i].cost * Math.pow(GROW, l); return a * (Math.pow(GROW, n) - 1) / (GROW - 1); };
+  G.maxLvls = (s, i, budget) => { const a = BODIES[i].cost * Math.pow(GROW, s.bodies[i].lvl); return Math.max(0, Math.floor(Math.log((budget == null ? s.light : budget) * (GROW - 1) / a + 1) / Math.log(GROW) + 1e-9)); };
+  G.gearCost = s => 60 * Math.pow(9 + s.cuts * 1.2, s.cuts) / Math.pow(5, t(s, 'cutter'));
+  G.freeGears = s => s.gears.filter(g => !s.bodies.some(b => b.gear === g) && G.canMount(s, g));
+  G.canMount = (s, g) => !(s.star === 'pulsar' && g < 6);
+  G.cycle = s => G.mounted(s).reduce((a, b) => lcm(a, G.eff(s, b.gear)), 1);
+  const crosses = (s, b, beat) => b.lvl && b.gear && mod(beat - b.phase, G.eff(s, b.gear)) === 0;
+  G.crosses = crosses;
+  G.setHold = i => { hold = i; };
+  G.getHold = () => hold;
+
+  G.slotsN = s => 1 + p(s, 'slot');
+  G.discAt = (d, beat) => d.cells[mod(beat - (d.off || 0), DISC)];
+  G.ghosts = (s, beat) => { if (s.star === 'silence') return 0; let n = 0; for (const id of s.slots) { const d = s.discs.find(x => x.id === id); if (d) n += G.discAt(d, beat); } return n; };
+  function ghostTable(s) { const a = new Array(DISC); for (let i = 0; i < DISC; i++) a[i] = G.ghosts(s, i); return a; }
+  G.cellVal = n => n >= 8 ? 4 : n >= 6 ? 3 : n >= 4 ? 2 : n >= 2 ? 1 : 0;
+
+  const octaveOf = (S, b, s) => { for (const o of S) if (o !== b && (o.gear === b.gear * 2 || o.gear * 2 === b.gear)) return true; return false; };
+
+  /* Average light per beat once every body carries a full charge. Ignores fervor. */
+  G.average = function (s, opts) {
+    const act = []; s.bodies.forEach((b, i) => { if (b.lvl && b.gear) act.push({ b, i, e: G.eff(s, b.gear), v: G.bodyVal(s, i) }); });
+    if (!act.length) return 0;
+    const gh = ghostTable(s), k = G.chordBase(s), oct = .25 * t(s, 'octave');
+    let L = act.reduce((a, x) => lcm(a, x.e), 1); const n0 = act.length;
+    if (s.slots.length) L = lcm(L, DISC);
+    const N = Math.min(L, (opts && opts.max) || 1680), at = s.beat + 1;
+    let sum = 0;
+    for (let q = 0; q < N; q++) {
+      const beat = at + q; let raw = 0, n = 0; const S = [];
+      for (const x of act) if (mod(beat - x.b.phase, x.e) === 0) { n++; S.push(x); }
+      if (!n) continue;
+      if (n === 1 && s.star === 'eclipse') continue;
+      for (const x of S) { let v = x.v * x.e; if (oct) for (const o of S) if (o.b.gear === x.b.gear * 2 || o.b.gear * 2 === x.b.gear) { v *= 1 + oct; break; } raw += v; }
+      let pay = raw * Math.pow(k, n - 1 + gh[mod(beat, DISC)]);
+      if (n === n0 && n >= 3) pay *= G.syzLight(s);
+      sum += pay;
+    }
+    return sum / N * G.baseMult(s);
+  };
+  G.syzLight = s => 2 + m(s, 'eclipse');
+
+  G.resGain = function (s, e, n) {
+    const primes = G.mounted(s).filter(b => [5, 7, 11, 13].includes(b.gear)).length;
+    return .12 * Math.pow(e, 1.2) * Math.pow(1.5, n - 3) * (1 + .12 * t(s, 'prime') * primes) * (1 + .4 * m(s, 'drifter')) * (s.star === 'drifter' ? 3 : 1);
+  };
+  G.sinceTouch = s => s.beat - Math.max(s.lastSyz, s.touch);
+  G.nextSyz = function (s, limit) {   // beats until every mounted body crosses together, or -1
+    const M = G.mounted(s); if (M.length < 3) return -1;
+    let r = 0, md = 1; // incremental CRT
+    for (const b of M) {
+      const g = G.eff(s, b.gear), a = mod(b.phase, g); let k = 0;
+      while (k < g && mod(r, g) !== a) { r += md; k++; }
+      if (mod(r, g) !== a) return -1;
+      md = lcm(md, g); r %= md;
+    }
+    let d = mod(r - s.beat, md); if (d === 0) d = md; return d;
+  };
+
+  /* Advance one beat. Returns what happened, for the UI to show. */
+  G.step = function (s, offline) {
+    s.beat++; s.runBeats++;
+    const beat = s.beat, S = [], ids = [];
+    s.bodies.forEach((b, i) => { if (i !== hold && crosses(s, b, beat)) { S.push(b); ids.push(i); } });
+    const n = S.length, gh = G.ghosts(s, beat), ev = { beat, n, gh, ids, pay: 0 };
+    const tempo = G.tempo(s);
+    // Fervor cools: full to empty in about 80 seconds.
+    const fl = G.fervorFloor(s);
+    s.fervor = Math.max(fl, s.fervor - 1 / (80 * tempo));
+
+    if (n) {
+      let raw = 0; const oct = .25 * t(s, 'octave');
+      for (let j = 0; j < n; j++) {
+        const b = S[j], e = Math.min(beat - b.last, G.eff(s, b.gear)); let v = G.bodyVal(s, ids[j]) * e;
+        if (oct && octaveOf(S, b)) v *= 1 + oct;
+        raw += v; b.last = beat;
+      }
+      if (n === 1 && s.star === 'eclipse') raw = 0;
+      let pay = raw * Math.pow(G.chordBase(s), n - 1 + gh) * (offline ? G.baseMultC(s) : G.baseMult(s)) * G.fervorMult(s);
+      for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) {
+        const x = Math.min(S[a].gear, S[b].gear), y = Math.max(S[a].gear, S[b].gear), key = y * (MAXG + 1) + x, r0 = G.rank(s.atlas[key]);
+        s.atlas[key]++; const r1 = G.rank(s.atlas[key]);
+        if (r1 > r0) { baseCache = null; (ev.ranks = ev.ranks || []).push([x, y, r1]); }
+      }
+      const mt = G.mounted(s).length;
+      if (n === mt && n >= 3) {
+        const c = G.cycle(s), e = Math.min(c, beat - Math.max(s.lastSyz, s.touch));
+        if (e > 0) {
+          const R = G.resGain(s, e, n);
+          pay *= G.syzLight(s); s.res += R; s.resTotal += R; s.lastSyz = beat; s.syz++; s.bestSyz = Math.max(s.bestSyz, e);
+          ev.syz = { e, R, n };
+          if (n === 9 && e >= GREAT_YEAR && !s.won) { s.won = Date.now(); ev.won = true; }
+          if (s.star === 'drifter') { const M = G.mounted(s), b = M[Math.floor(Math.random() * M.length)]; b.phase = mod(b.phase + 1, b.gear); s.touch = beat; ev.drift = true; }
+        }
+      }
+      ev.pay = pay;
+      if (s.pend === beat) { ev.strike = true; G.hit(s, n); }
+      G.earn(s, pay, ev);
+    } else if (s.pend === beat) { ev.miss = true; s.fervor = Math.max(fl, s.fervor - .08); }
+    s.lastEv = { beat, n, pay: ev.pay };
+
+    if (!offline) {
+      if (s.comet && s.comet.beat === beat) {
+        ev.comet = { n, light: 0 };
+        if (n) { const L = G.average(s) * tempo * (1 + s.fervor) * G.cometSecs(s, n); ev.comet.light = L; s.comets++; s.bestComet = Math.max(s.bestComet, n); G.earn(s, L, ev); }
+        s.comet = null; s.cometAt = beat + Math.round(tempo * (70 + Math.random() * 40) / (p(s, 'tail') ? 2 : 1));
+      } else if (!s.comet && beat >= s.cometAt && G.mounted(s).length >= 2) {
+        s.comet = { born: beat, beat: beat + Math.round(tempo * (13 + 3 * t(s, 'lens'))), a: Math.random() }; ev.cometNew = true;
+      }
+    }
+    return ev;
+  };
+  G.cometSecs = (s, n) => 10 * Math.pow(n, 1.5) * (1 + .3 * t(s, 'lens'));
+  let baseCache = null;
+  G.baseMultC = s => baseCache != null ? baseCache : (baseCache = G.baseMult(s));
+
+  G.earn = function (s, x, ev) {
+    s.light += x; s.run += x; s.total += x;
+    const st = STAR[s.star];
+    if (st.goals.length) { let k = m(s, st.id); while (k < 3 && s.run >= st.goals[k]) { k++; s.mastery[st.id] = k; if (ev) ev.mastery = [st, k]; } }
+  };
+  G.hit = (s, n) => { s.strikes++; s.fervor = Math.min(1, s.fervor + .05 + .015 * (n - 1)); };
+
+  /* Player strikes the meridian. Uses the nearest beat; returns 'early' (pending), 'hit', 'miss' or null. */
+  G.strike = function (s) {
+    if (s.star === 'silence') return null;
+    if (s.frac < .5) {              // just after a beat
+      if (s.struck === s.beat) return null; s.struck = s.beat;
+      if (s.lastEv && s.lastEv.beat === s.beat && s.lastEv.n) { G.hit(s, s.lastEv.n); return 'hit'; }
+      s.fervor = Math.max(G.fervorFloor(s), s.fervor - .08); return 'miss';
+    }
+    if (s.struck === s.beat + 1) return null; s.struck = s.pend = s.beat + 1; return 'early';
+  };
+
+  // ---- Actions ----
+  G.unlockedBody = (s, i) => i < G.nOrbits(s) && (i === 0 || s.bodies[i - 1].lvl > 0);
+  G.buy = function (s, i, n) {
+    if (!G.unlockedBody(s, i) || n < 1) return false;
+    const c = G.lvlCost(s, i, n), b = s.bodies[i]; if (s.light < c * (1 - 1e-12)) return false;
+    if (!b.lvl) { const f = G.freeGears(s); if (!f.length) return false; b.gear = f[0]; b.phase = mod(s.beat + 1 + Math.floor(b.gear / 2), b.gear); b.last = s.beat; s.touch = s.beat; }
+    s.light = Math.max(0, s.light - c); b.lvl += n; return true;
+  };
+  G.cut = function (s, g) { const c = G.gearCost(s); if (s.gears.includes(g) || s.light < c || (g === 1 && !p(s, 'unison')) || g < 1 || g > MAXG) return false; s.light -= c; s.gears.push(g); s.gears.sort((a, b) => a - b); s.cuts++; return true; };
+  G.mount = function (s, i, g) {   // swaps when another body has the gear; g=0 parks the body
+    const b = s.bodies[i]; if (!b.lvl || (g && (!s.gears.includes(g) || !G.canMount(s, g)))) return false;
+    const o = g ? s.bodies.find(x => x !== b && x.gear === g) : null, old = b.gear;
+    const near = s.beat + 1 + (b.gear ? mod(b.phase - s.beat - 1, b.gear) : 0); // keep its next crossing beat
+    if (o) { const n2 = s.beat + 1 + mod(o.phase - s.beat - 1, o.gear); o.gear = old; o.phase = old ? mod(n2, old) : 0; }
+    b.gear = g; b.phase = g ? mod(near, g) : 0; s.touch = s.beat; return true;
+  };
+  G.setPhase = function (s, i, ph) { const b = s.bodies[i]; if (!b.gear) return; ph = mod(ph, b.gear); if (ph !== b.phase) { b.phase = ph; s.touch = s.beat; } };
+  /* Bring every body to one shared crossing, on whichever upcoming beat suits the records best. */
+  G.align = function (s) {
+    const M = G.mounted(s); if (M.length < 2) return false;
+    let best = -1, bt = 0; const T0 = s.beat + 2, span = s.slots.length ? DISC : 1;
+    for (let q = 0; q < span; q++) { M.forEach(b => { b.phase = mod(T0 + q, b.gear); }); const v = G.average(s, { max: 240 }); if (v > best * 1.0001) { best = v; bt = q; } }
+    M.forEach(b => { b.phase = mod(T0 + bt, b.gear); }); s.touch = s.beat; return true;
+  };
+  G.tunCost = (s, id) => Math.ceil(TUN[id].cost * Math.pow(TUN[id].mul, t(s, id)));
+  G.buyTun = function (s, id) { const c = G.tunCost(s, id); if (s.res < c || t(s, id) >= TUN[id].max) return false; s.res -= c; s.tun[id] = t(s, id) + 1; baseCache = null; return true; };
+  G.perkCost = (s, id) => Math.ceil(PERK[id].cost * Math.pow(PERK[id].mul || 1, p(s, id)));
+  G.perkOpen = (s, id) => !PERK[id].req.length || PERK[id].req.some(r => p(s, r));
+  G.buyPerk = function (s, id) { const c = G.perkCost(s, id); if (!G.perkOpen(s, id) || s.wax < c || p(s, id) >= PERK[id].max) return false; s.wax -= c; s.perks[id] = p(s, id) + 1; baseCache = null; return true; };
+
+  G.WAX_AT = 1e10; G.WAX_K = 3; G.WAX_P = .18;
+  G.waxGain = s => s.run < G.WAX_AT ? 0 : Math.floor(G.WAX_K * Math.pow(s.run / G.WAX_AT, G.WAX_P));
+  G.waxNext = s => G.WAX_AT * Math.pow((G.waxGain(s) + 1) / G.WAX_K, 1 / G.WAX_P);
+  G.recordCells = function (s) {
+    const cells = new Array(DISC).fill(0), over = p(s, 'over');
+    for (let q = 1; q <= DISC; q++) { const beat = s.beat + q; let n = 0; for (const b of s.bodies) if (crosses(s, b, beat)) n++; let v = G.cellVal(n); if (over && n) v = Math.min(5, v + Math.ceil(G.ghosts(s, beat) / 6)); cells[mod(beat, DISC)] = v; }
+    return cells;
+  };
+  G.density = d => d.cells.reduce((a, b) => a + b, 0) / DISC;
+  G.press = function (s, star) {
+    const gain = G.waxGain(s); if (!gain) return null;
+    const disc = { id: ++s.discNo, cells: G.recordCells(s), off: 0, star: s.star, gears: G.mounted(s).map(b => b.gear).sort((a, b) => a - b), light: s.run };
+    s.discs.push(disc); s.wax += gain; s.waxTotal += gain; s.presses++;
+    if (s.slots.length < G.slotsN(s)) s.slots.push(disc.id);
+    while (s.discs.length > 12) { const w = s.discs.filter(d => !s.slots.includes(d.id) && d !== disc).sort((a, b) => G.density(a) - G.density(b))[0]; s.discs.splice(s.discs.indexOf(w), 1); }
+    G.newRun(s, star || 'ember'); return disc;
+  };
+  G.newRun = function (s, star) {
+    const keepN = [0, 3, 6, 99][p(s, 'keep')], mounted = G.mounted(s).map(b => b.gear);
+    let kept = p(s, 'keep') === 3 ? s.gears.slice() : mounted.slice(-keepN || 99).slice(0, keepN);
+    s.star = star; s.light = 4; s.run = 0; s.runBeats = 0; s.fervor = G.fervorFloor(s); s.comet = null; s.cometAt = s.beat + 100; s.lastSyz = s.touch = s.beat;
+    const base = star === 'pulsar' ? [6, 8] : [4, 6]; s.gears = [...new Set([...base, ...kept])].sort((a, b) => a - b); s.cuts = 0;
+    s.bodies.forEach(b => { b.lvl = 0; b.gear = 0; b.phase = 0; b.last = s.beat; });
+    if (p(s, 'warm')) { if (s.gears.filter(g => G.canMount(s, g)).length < 3) { s.gears.push(star === 'pulsar' ? 12 : 8); s.gears.sort((a, b) => a - b); }
+      for (let i = 0; i < 3; i++) { const b = s.bodies[i]; b.lvl = 10; b.gear = G.freeGears(s)[0]; } G.align(s); }
+    baseCache = null;
+  };
+  G.playDisc = function (s, id) {
+    const at = s.slots.indexOf(id);
+    if (at >= 0) s.slots.splice(at, 1);
+    else { if (s.slots.length >= G.slotsN(s)) { const w = s.slots.map(x => s.discs.find(d => d.id === x)).sort((a, b) => G.density(a) - G.density(b))[0]; s.slots.splice(s.slots.indexOf(w.id), 1); } s.slots.push(id); }
+    s.slots.sort((a, b) => a - b);
+  };
+  G.melt = function (s, id) { if (s.slots.includes(id)) return false; s.discs = s.discs.filter(d => d.id !== id); return true; };
+
+  G.auto = function (s) {
+    if (!p(s, 'auto') || !s.autoOn) return false; let did = false;
+    for (let q = 0; q < 12; q++) {
+      let best = -1, br = Infinity;
+      for (let i = 0; i < G.nOrbits(s); i++) if (s.bodies[i].lvl) { const c = G.lvlCost(s, i, 1); if (c <= s.light * .2) { const l = s.bodies[i].lvl, nm = G.nextMile(l), gain = G.bodyVal(s, i) / l * (nm && nm - l <= 4 ? 4 : 1) * s.bodies[i].gear ? BODIES[i].val * Math.pow(2, G.miles(l)) * (nm && nm - l <= 4 ? 4 : 1) : 0; if (gain && c / gain < br) { br = c / gain; best = i; } } }
+      if (best < 0) break; G.buy(s, best, 1); did = true;
+    }
+    return did;
+  };
+
+  /* Time away: play the beats for real, with no comets and no strikes. */
+  G.offline = function (s, seconds) {
+    seconds = Math.min(seconds, 12 * 3600); const n = Math.floor(seconds * G.tempo(s)), l0 = s.run, r0 = s.resTotal; baseCache = null;
+    for (let i = 0; i < n; i++) { G.step(s, true); }
+    baseCache = null; if (s.comet) s.comet = null; s.cometAt = s.beat + 60;
+    return { beats: n, light: s.run - l0, res: s.resTotal - r0, seconds };
+  };
+
+  G.load = function (raw) {
+    const s = Object.assign(fresh(), raw); const f = fresh();
+    s.bodies = f.bodies.map((b, i) => Object.assign(b, (raw.bodies || [])[i])); if (!Array.isArray(s.atlas) || s.atlas.length !== f.atlas.length) s.atlas = f.atlas;
+    if (!STAR[s.star]) s.star = 'ember'; baseCache = null; hold = -1; return s;
+  };
+
+  G.tune = o => { if (o.tm) for (const k in o.tm) { TUN[k].mul = o.tm[k]; } if (o.grow) GROW = o.grow; if (o.miles) MILES = o.miles; if (o.cost) o.cost.forEach((c, i) => { BODIES[i].cost = c; }); if (o.val) o.val.forEach((c, i) => { BODIES[i].val = c; }); };
+
+  root.Meridian = Object.assign(G, { BODIES, TUNINGS, PERKS, STARS, STAR, TUN, PERK, RANKS, DISC, MAXG, GREAT_YEAR, fresh, fmt, gcd, lcm, mod, interval });
+  if (typeof module !== 'undefined') module.exports = root.Meridian;
+})(typeof window !== 'undefined' ? window : globalThis);
+</script>
+<script>
+/* Every sound comes from the orrery: a gear with n teeth sounds the nth undertone, so rhythm ratios are also pitch ratios. */
+(function () {
+  'use strict';
+  let ctx, out, wet, noise; const A = { vol: .6, on: true };
+  function boot() {
+    if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
+    const C = window.AudioContext || window.webkitAudioContext; if (!C) return;
+    ctx = new C(); out = ctx.createGain(); const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -20; comp.ratio.value = 5;
+    out.connect(comp); comp.connect(ctx.destination);
+    const len = ctx.sampleRate * 2.4, ir = ctx.createBuffer(2, len, ctx.sampleRate);
+    for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3); }
+    const rv = ctx.createConvolver(); rv.buffer = ir; wet = ctx.createGain(); wet.gain.value = .32; wet.connect(rv); rv.connect(out);
+    noise = ctx.createBuffer(1, ctx.sampleRate * .2, ctx.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    A.set(A.vol, A.on);
+  }
+  A.boot = boot;
+  A.set = (v, on) => { A.vol = v; A.on = on; if (out) out.gain.setTargetAtTime(on ? v * v * 1.4 : 0, ctx.currentTime, .02); };
+  const ok = () => ctx && A.on && ctx.state === 'running' && !document.hidden;
+  function tone(f, g, dec, type, pan, when, att) {
+    const t = ctx.currentTime + (when || 0), o = ctx.createOscillator(), a = ctx.createGain(); o.type = type || 'sine'; o.frequency.value = f;
+    a.gain.setValueAtTime(0, t); a.gain.linearRampToValueAtTime(g, t + (att || .004)); a.gain.exponentialRampToValueAtTime(.0001, t + dec);
+    let n = a; if (pan && ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = pan; a.connect(p); n = p; }
+    o.connect(a); n.connect(out); n.connect(wet); o.start(t); o.stop(t + dec + .05);
+  }
+  A.pluck = (gear, i, n, tempo) => {
+    if (!ok()) return; const f = 1760 / gear, v = .16 / Math.sqrt(n) * (gear < 3 ? .5 : 1) * (tempo > 4 ? .7 : 1), dec = .35 + gear * .09;
+    tone(f, v, dec, 'sine', (i % 2 ? 1 : -1) * i * .07); tone(f * 2.001, v * .28, dec * .5, 'triangle', 0); tone(f * 5.02, v * .05, .09, 'sine', 0);
+  };
+  A.record = (slot, val) => {
+    if (!ok() || !val) return; const t = ctx.currentTime, g = Math.min(1, .35 + val * .2);
+    if (slot % 4 === 0) { const o = ctx.createOscillator(), a = ctx.createGain(); o.frequency.setValueAtTime(130, t); o.frequency.exponentialRampToValueAtTime(48, t + .12); a.gain.setValueAtTime(.3 * g, t); a.gain.exponentialRampToValueAtTime(.001, t + .24); o.connect(a); a.connect(out); o.start(t); o.stop(t + .26); return; }
+    const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), a = ctx.createGain(); s.buffer = noise; f.type = 'bandpass'; f.frequency.value = [0, 7600, 2300, 900][slot % 4]; f.Q.value = [0, .8, 2, 5][slot % 4];
+    a.gain.setValueAtTime([0, .07, .12, .3][slot % 4] * g, t); a.gain.exponentialRampToValueAtTime(.001, t + [0, .05, .1, .13][slot % 4]); s.connect(f); f.connect(a); a.connect(out); s.start(t); s.stop(t + .2);
+  };
+  A.strike = good => { if (!ok()) return; tone(good ? 1320 : 150, good ? .1 : .12, good ? .12 : .1, 'triangle'); };
+  A.syzygy = (n, rare) => { if (!ok()) return; const b = 55; [1, 2, 3, 4, 5, 6, 8].slice(0, 3 + Math.min(4, n - 3)).forEach((h, k) => tone(b * h, .13 / (1 + k * .4), 2 + rare * 3, 'sine', (k % 2 ? .4 : -.4), k * .035, .01)); };
+  A.comet = n => { if (!ok()) return; for (let k = 0; k <= n; k++) tone(440 * [1, 1.2, 1.5, 2, 2.4, 3, 4, 4.8, 6, 8][k], .08, .6, 'sine', k * .1 - .4, k * .07); };
+  A.click = () => { if (ok()) tone(620, .05, .05, 'triangle'); };
+  window.MAudio = A;
+})();
+</script>
+<script>
+(function () {
+  'use strict';
+  const M = window.Meridian, A = window.MAudio, $ = id => document.getElementById(id), fmt = M.fmt, mod = M.mod, TAU = Math.PI * 2;
+  const KEY = 'meridian-save-1';
+  const reduced = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const esc = x => String(x).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  let s, demo = null, prefs = { vol: .6, on: true, calm: reduced, realign: true, amt: '1' };
+  let playing = false, avg = 0, dirty = true, slowUntil = 0;
+  const NEUTRAL = '#8fb3a5';
+
+  // ---------- Save ----------
+  let canStore = true, wiped = false;
+  function save() { if (!playing || wiped) return; s.saved = Date.now(); try { localStorage.setItem(KEY, JSON.stringify({ s, prefs })); } catch (e) { canStore = false; } }
+  function read() { try { return JSON.parse(localStorage.getItem(KEY)); } catch (e) { return null; } }
+  const pack = () => 'MERIDIAN1.' + btoa(unescape(encodeURIComponent(JSON.stringify(s))));
+  function unpack(x) { x = x.trim(); if (!x.startsWith('MERIDIAN1.')) return null; try { const o = JSON.parse(decodeURIComponent(escape(atob(x.slice(10))))); return o && Array.isArray(o.bodies) && isFinite(o.light) ? M.load(o) : null; } catch (e) { return null; } }
+
+  function time(sec) { if (sec < 0 || !isFinite(sec)) return '–'; if (sec < 60) return Math.ceil(sec) + ' s'; if (sec < 3600) return Math.floor(sec / 60) + ' min ' + Math.round(sec % 60) + ' s'; return Math.floor(sec / 3600) + ' h ' + Math.floor(sec % 3600 / 60) + ' min'; }
+  function toast(t, ms) { const d = document.createElement('div'); d.className = 'toast'; d.textContent = t; $('toasts').append(d); while ($('toasts').children.length > 3) $('toasts').firstChild.remove(); setTimeout(() => d.remove(), ms || 3800); }
+
+  // ---------- Goals ----------
+  const own = () => s.bodies.filter(b => b.lvl).length;
+  const GOALS = [
+    ['Buy the Mote, your first body. It pays light each time it crosses the red meridian.', () => own() >= 1],
+    ['Strike the meridian just as the Mote crosses it: press Space, click the dial or use the Strike button. Good strikes build fervor.', () => s.strikes >= 3 || own() >= 3 || s.presses],
+    ['Buy the Pebble. It arrives out of step on purpose.', () => own() >= 2],
+    ['Make both bodies cross on the same beat. Drag the Pebble around its orbit, or slide its row in the score.', () => s.atlas.some(x => x)],
+    ['Cut a third gear in Orbits. Smaller gears cross often, larger gears save up a bigger payout.', () => s.gears.length >= 3],
+    ['Buy the Ember, then bring all three into line. That is a syzygy, and it pays resonance.', () => s.syz >= 1],
+    ['Spend resonance on a tuning.', () => Object.keys(s.tun).length > 0],
+    ['Try other gears. Select a body to see how each gear would change your light.', () => own() >= 4 && s.gears.length >= 5],
+    ['Greet a comet with two or more bodies. Drag them so they cross on the comet\u2019s beat.', () => s.bestComet >= 2],
+    ['Earn ' + fmt(M.WAX_AT) + ' light in this run to press your first record.', () => s.run >= M.WAX_AT || s.presses],
+    ['Press a record. Your rhythm so far will play along with the next run.', () => s.presses >= 1],
+    ['Spend your wax on the Star chart.', () => Object.keys(s.perks).length > 0],
+    ['Raise all six orbits, and beat your last record\u2019s density before pressing again.', () => s.presses >= 2],
+    ['Press a record under another star to change the rules of the next run.', () => Object.keys(s.mastery).length > 0 || s.star !== 'ember'],
+    ['Reach the first tier under any special star.', () => Object.values(s.mastery).some(x => x >= 1)],
+    ['Witness a syzygy after 500 or more undisturbed beats. Pick gears that rarely agree.', () => s.bestSyz >= 500],
+    ['Open the ninth orbit on the Star chart.', () => s.perks.orbit],
+    ['Bring about the Great Year: nine bodies in syzygy after ' + M.GREAT_YEAR + ' undisturbed beats.', () => s.won],
+  ];
+  function goal() { while ((s.goal || 0) < GOALS.length && GOALS[s.goal || 0][1]()) s.goal = (s.goal || 0) + 1; return s.goal < GOALS.length || !s.goal ? '<span>Next</span> ' + GOALS[s.goal || 0][0] : '<span>The Great Year has turned.</span> The clockwork is yours; play on as long as you like.'; }
+
+  // ---------- Tabs ----------
+  const TABS = [
+    ['orbits', 'Orbits', () => true], ['tunings', 'Tunings', () => s.syz > 0], ['atlas', 'Atlas', () => s.atlas.some(x => x)],
+    ['records', 'Records', () => s.presses > 0 || s.run > M.WAX_AT / 50], ['chart', 'Star chart', () => s.waxTotal > 0], ['more', 'More', () => true],
+  ];
+  let tab = 'orbits', tabSig = '', sel = -1, cellSel = null, perkSel = 'warm', starSel = 'ember', confirmPress = 0, confirmWipe = 0, exportShown = false, preview = null;
+  function drawTabs() {
+    const vis = TABS.filter(t => t[2]()), sig = vis.map(t => t[0] + (s.seen[t[0]] ? 1 : 0)).join() + tab; if (sig === tabSig) return; tabSig = sig;
+    const f = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.a;
+    $('tabs').innerHTML = vis.map(t => `<button role="tab" aria-selected="${t[0] === tab}" class="${s.seen[t[0]] || t[0] === tab || t[0] === 'more' || t[0] === 'orbits' ? '' : 'new'}" data-a="tab:${t[0]}">${t[1]}</button>`).join('');
+    if (f && f.startsWith('tab:')) { const b = $('tabs').querySelector(`[data-a="${f}"]`); b && b.focus(); }
+  }
+
+  const gearSVG = (() => { const c = {}; return (g, col) => { const k = g + col; if (c[k]) return c[k]; const n = Math.max(g, 3), d = []; for (let i = 0; i < n; i++) { const a = i / n * TAU, w = Math.PI / n; for (const [r, o] of [[17.5, -.62], [22, -.34], [22, .34], [17.5, .62]]) d.push((24 + r * Math.sin(a + o * w)).toFixed(1) + ' ' + (24 - r * Math.cos(a + o * w)).toFixed(1)); } return c[k] = `<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M${d.join('L')}Z" fill="${col}"/><circle cx="24" cy="24" r="14" fill="none" stroke="#10241c" stroke-opacity=".35"/></svg>`; }; })();
+  const discSVG = (cells, col) => { let p = ''; for (let i = 0; i < 48; i++) { const a = -i / 48 * TAU, b = a - TAU / 48 * .8, v = cells[i], r1 = 46, r0 = v ? 40 - v * 4.4 : 43.5, P = (r, t) => (50 + r * Math.sin(t)).toFixed(1) + ' ' + (50 - r * Math.cos(t)).toFixed(1); p += `<path d="M${P(r1, a)}A${r1} ${r1} 0 0 0 ${P(r1, b)}L${P(r0, b)}A${r0} ${r0} 0 0 1 ${P(r0, a)}Z" fill="${v ? col : '#2b6458'}" fill-opacity="${v ? .5 + v * .12 : .6}"/>`; } return `<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="49" fill="#08231f"/>${p}<circle cx="50" cy="50" r="12" fill="${col}"/><circle cx="50" cy="50" r="2" fill="#08231f"/></svg>`; };
+  const STARCOL = { ember: '#f6c667', binary: '#ffa07a', eclipse: '#b9a7e8', pulsar: '#8fd0e0', drifter: '#b7dd85', silence: '#e8e4d8' };
+
+  const amtFor = i => { if (!s.bodies[i].lvl) return 1; if (prefs.amt === 'max') return Math.max(1, M.maxLvls(s, i)); if (prefs.amt === 'next') { const n = M.nextMile(s.bodies[i].lvl); return n ? n - s.bodies[i].lvl : 1; } return +prefs.amt; };
+
+  function gearPreview() {   // what each owned gear would do for the selected body
+    if (sel < 0 || !s.bodies[sel].lvl) return null; const keep = s.bodies.map(b => [b.gear, b.phase]), tc = s.touch, base = M.average(s, { max: 480 }), r = {};
+    for (const g of s.gears) { if (g === keep[sel][0] || !M.mount(s, sel, g)) continue; if (prefs.realign && own() > 2) M.align(s); r[g] = M.average(s, { max: 480 }) / (base || 1); s.bodies.forEach((b, i) => { [b.gear, b.phase] = keep[i]; }); }
+    s.touch = tc; return r;
+  }
+
+  const P = {
+    orbits: {
+      sig: () => [own(), s.gears.join(), s.bodies.map(b => b.gear + '.' + (b.lvl ? M.miles(b.lvl) : '')).join(), sel, prefs.amt, s.autoOn, s.perks.auto, s.star, M.nOrbits(s), prefs.realign, s.perks.unison].join('|'),
+      html() {
+        preview = gearPreview(); const n = own(), gc = M.gearCost(s); let h = '';
+        if (s.star !== 'ember') { const st = M.STAR[s.star]; h += `<div class="sec box" style="margin-bottom:14px"><p><b style="color:${STARCOL[s.star]}">${st.name}.</b> ${st.rule}</p><p class="dim" data-b="stargoal"></p></div>`; }
+        h += `<div class="sec"><div class="row between"><h2>Orbits</h2><div class="seg" role="group" aria-label="Levels per purchase">${[['1', '×1'], ['10', '×10'], ['next', 'to ×2'], ['max', 'Max']].map(a => `<button class="${prefs.amt === a[0] ? 'on' : ''}" data-a="amt:${a[0]}">${a[1]}</button>`).join('')}</div></div><div>`;
+        for (let i = 0; i < Math.min(M.nOrbits(s), n + 1); i++) {
+          const B = M.BODIES[i], b = s.bodies[i];
+          h += `<div class="body ${sel === i ? 'sel' : ''}"><button class="gear" data-a="sel:${i}" ${b.lvl ? '' : 'disabled'} aria-label="${b.lvl ? 'Change the gear of ' + B.name + ', now ' + (b.gear || 'none') : B.name}">${gearSVG(b.gear || 8, b.lvl ? (b.gear ? B.hue : '#5d8577') : '#1f5246')}<i>${b.lvl ? b.gear || '–' : ''}</i></button>
+            <div><div class="nm">${B.name} <span class="dim" data-b="lvl:${i}"></span></div><div class="sub" data-b="sub:${i}"></div></div>
+            <button class="btn buy" data-a="buy:${i}" data-b="buy:${i}"></button></div>`;
+        }
+        h += `</div>`;
+        if (s.perks.auto) h += `<div class="row"><button class="btn sm ${s.autoOn ? 'on' : ''}" data-a="auto">Apprentice ${s.autoOn ? 'on' : 'off'}</button><span class="dim">Buys levels with spare light.</span></div>`;
+        h += `</div><div class="sec"><div class="row between"><h2>Gear rack</h2>${sel >= 0 && s.bodies[sel].lvl ? `<span>Choose a gear for <b style="color:${M.BODIES[sel].hue}">${M.BODIES[sel].name}</b></span>` : `<span class="dim">Next cut costs ${fmt(gc)}</span>`}</div>
+          <p class="dim">A gear with 6 teeth crosses every 6 beats. Each gear exists once. ${sel >= 0 ? 'Percentages show the change in your average light.' : 'Select a body\u2019s gear above to swap it.'}</p><div class="rack">`;
+        for (let g = s.perks.unison ? 1 : 2; g <= 16; g++) {
+          const ho = s.bodies.findIndex(b => b.gear === g), has = s.gears.includes(g), col = ho >= 0 ? M.BODIES[ho].hue : '';
+          if (has) { let sub = ho >= 0 ? M.BODIES[ho].name : 'free'; const pv = preview && preview[g]; if (pv != null) { const d = (pv - 1) * 100; sub = `<span class="${d > .5 ? 'up' : d < -.5 ? 'dn' : ''}" style="display:inline;padding:0;border:0">${d > 999 ? '×' + fmt(pv, 1) : (d > 0 ? '+' : '') + d.toFixed(0) + '%'}</span>`; }
+            h += `<button class="tooth own ${ho >= 0 ? 'used' : ''} ${ho === sel && sel >= 0 ? 'cur' : ''}" style="--c:${col}" data-a="gear:${g}" ${M.canMount(s, g) ? '' : 'disabled'} aria-label="Gear ${g}">${g}<small>${M.canMount(s, g) ? sub : 'slips'}</small></button>`; }
+          else h += `<button class="tooth cut" data-a="cut:${g}" data-b="cut" aria-label="Cut gear ${g}">${g}<small>cut</small></button>`;
+        }
+        h += `</div><div class="row">${sel >= 0 && s.bodies[sel].gear && n > 1 ? `<button class="btn sm" data-a="park">Park ${M.BODIES[sel].name}</button>` : ''}${n > 2 ? `<button class="btn sm ${prefs.realign ? 'on' : ''}" data-a="realign">Align after gear changes: ${prefs.realign ? 'on' : 'off'}</button>` : ''}</div></div>`;
+        return h;
+      },
+    },
+    tunings: {
+      sig: () => JSON.stringify(s.tun) + s.star,
+      html() {
+        return `<div class="sec box"><h2>Syzygy</h2><p data-b="syz1"></p><p class="dim" data-b="syz2"></p><p class="dim">A syzygy is every mounted body crossing at once. It pays resonance for each beat since the last one, and long waits pay more than their share. Moving a body restarts the count.</p></div>
+        <div class="sec"><div class="row between"><h2>Tunings</h2><span class="dim">Kept forever</span></div><div>` + M.TUNINGS.map(t => { const l = s.tun[t.id] || 0, mx = l >= t.max; return `<div class="up"><div><h3>${t.name} <span class="dim">${l}${isFinite(t.max) ? ' of ' + t.max : ''}</span></h3><p>${t.desc(l)} ${mx ? '' : `<em>${t.step}</em>`}</p></div><button class="btn" data-a="tun:${t.id}" data-b="tun:${t.id}"></button></div>`; }).join('') + '</div></div>';
+      },
+    },
+    atlas: {
+      sig: () => s.atlas.map(M.rank).join('') + cellSel + (s.perks.chart || 0) + (s.perks.unison || 0),
+      html() {
+        const lo = s.perks.unison ? 1 : 2, N = 17 - lo; let h = `<div class="sec"><div class="row between"><h2>Atlas of meetings</h2><b class="brass">All light ×${M.atlasBonus(s).toFixed(2)}</b></div>
+          <p class="dim">Every pair of gears that crosses together is charted here for good. Pairs rank up at 1, 25, 250 and 2,500 meetings, and each rank adds ${s.perks.chart ? 4 : 2}% light.</p><div class="atlas" style="grid-template-columns:repeat(${N},minmax(0,1fr))">`;
+        for (let y = lo; y <= 16; y++) { for (let x = lo; x <= 16; x++) { if (x > y) h += '<span></span>'; else if (x === y) h += `<span>${y}</span>`; else { const c = s.atlas[y * 17 + x], r = M.rank(c), k = x + ',' + y; h += `<button class="r${r} ${s.gears.includes(x) && s.gears.includes(y) || r ? '' : 'off'} ${cellSel === k ? 'cur' : ''}" data-a="cell:${k}" aria-label="Gears ${x} and ${y}, rank ${r}"></button>`; } } }
+        h += `</div><p data-b="cell"></p></div>`; return h;
+      },
+    },
+    records: {
+      sig: () => [s.discs.map(d => d.id + ':' + d.off).join(), s.slots.join(), starSel, s.presses, confirmPress > 0, s.run >= M.WAX_AT, JSON.stringify(s.mastery), s.bodies.map(b => b.gear + '-' + b.phase).join(), M.slotsN(s), s.star].join('|'),
+      html() {
+        const cells = M.recordCells(s), can = s.run >= M.WAX_AT, dens = M.density({ cells });
+        let h = `<div class="sec box"><h2>Press a record</h2><div class="presser">${discSVG(cells, STARCOL[s.star])}<div class="sec" style="gap:6px"><p>These 48 beats would be cut into the record.</p><p><b class="brass">${dens.toFixed(2)}</b> notes a beat</p><p data-b="wax1"></p></div></div>
+          <p class="dim">Pressing ends the run. Light, bodies and gears are lost. Tunings, Atlas, wax and records stay. A record plays 1 note where 2 bodies met, 2 for 4, 3 for 6 and 4 for 8. Each note counts as one more body in whatever crosses on that beat.</p>`;
+        if (s.presses >= 1 || can) h += `<h3>Next star</h3><div class="stars">` + M.STARS.filter(x => s.presses + (can ? 1 : 0) >= x.need).map(x => { const m = s.mastery[x.id] || 0; return `<button class="star ${starSel === x.id ? 'on' : ''}" data-a="star:${x.id}" aria-pressed="${starSel === x.id}"><b style="color:${STARCOL[x.id]}">${x.goals.length ? `<span class="pips">tier ${m} of 3</span>` : ''}${x.name}</b><span>${x.rule}</span>${x.goals.length ? `<span>${m < 3 ? `Tier ${m + 1}: earn ${fmt(x.goals[m])} light. ` : ''}${x.reward}.</span>` : ''}</button>`; }).join('') + '</div>';
+        h += `<button class="btn ${confirmPress ? 'hot' : can ? 'can' : ''}" data-a="press" ${can ? '' : 'disabled'} data-b="press"></button></div>`;
+        h += `<div class="sec"><div class="row between"><h2>Shelf</h2><span class="dim">${s.slots.length} of ${M.slotsN(s)} turntables playing</span></div>`;
+        if (!s.discs.length) h += `<p class="dim">Pressed records will stand here. The shelf holds twelve.</p>`;
+        h += '<div>' + s.discs.slice().reverse().map(d => { const on = s.slots.includes(d.id); return `<div class="disc ${on ? 'on' : ''}">${discSVG(d.cells, STARCOL[d.star])}<div><h3>No. ${d.id} <span class="dim">${M.STAR[d.star].name}</span></h3><p class="dim">${M.density(d).toFixed(2)} notes a beat<br>Gears ${d.gears.join(', ')}</p></div><div class="row" style="width:92px;justify-content:flex-end"><button class="btn sm ${on ? 'on' : ''}" data-a="disc:${d.id}">${on ? 'Stop' : 'Play'}</button>${on ? `<button class="btn sm" data-a="off:${d.id},-1" aria-label="Turn record back one beat">‹</button><button class="btn sm" data-a="off:${d.id},1" aria-label="Turn record forward one beat">›</button>` : `<button class="btn sm" data-a="melt:${d.id}">Melt</button>`}</div></div>`; }).join('') + '</div></div>';
+        return h;
+      },
+    },
+    chart: {
+      sig: () => JSON.stringify(s.perks) + perkSel + Math.min(s.wax, 1e5),
+      html() {
+        let g = ''; const has = id => s.perks[id] || 0;
+        for (const q of M.PERKS) for (const r of q.req) { const o = M.PERK[r]; g += `<line x1="${o.x}" y1="${o.y}" x2="${q.x}" y2="${q.y}" stroke="${has(r) && has(q.id) ? '#d8ad5f' : has(r) ? '#6f9a80' : '#23564b'}" stroke-width=".4" ${has(r) ? '' : 'stroke-dasharray="1 1.2"'}/>`; }
+        for (const q of M.PERKS) { const l = has(q.id), open = M.perkOpen(s, q.id), can = open && l < q.max && s.wax >= M.perkCost(s, q.id), R = l ? 2.6 : 1.9; const pts = []; for (let i = 0; i < 16; i++) { const a = i / 16 * TAU, r = i % 2 ? R * .45 : i % 4 ? R * .8 : R * 1.45; pts.push((q.x + r * Math.sin(a)).toFixed(2) + ',' + (q.y - r * Math.cos(a)).toFixed(2)); }
+          g += `<g class="node" tabindex="0" role="button" data-a="perk:${q.id}" aria-label="${q.name}, level ${l}"><circle class="hit" cx="${q.x}" cy="${q.y}" r="5.6" fill="transparent" ${perkSel === q.id ? 'stroke="#f2ead3" stroke-width=".35"' : can ? 'stroke="#d8ad5f" stroke-width=".35" stroke-dasharray=".8 .8"' : ''}/><polygon points="${pts.join(' ')}" fill="${l ? '#ffd98f' : open ? '#8fb3a5' : '#2f6a5c'}"/><text x="${q.x}" y="${q.y + 9}" ${l ? 'style="fill:#f2ead3"' : ''}>${q.name}</text></g>`; }
+        const q = M.PERK[perkSel], l = has(perkSel), mx = l >= q.max, open = M.perkOpen(s, perkSel);
+        return `<div class="sec"><div class="row between"><h2>Star chart</h2><b class="brass">${fmt(s.wax)} wax</b></div><svg class="chart" viewBox="0 0 98 70">${g}</svg>
+          <div class="box"><h3>${q.name} <span class="dim">${isFinite(q.max) ? l + ' of ' + q.max : 'level ' + l}</span></h3><p>${q.desc}</p>${mx ? '<p class="brass">Complete</p>' : open ? `<button class="btn ${s.wax >= M.perkCost(s, perkSel) ? 'can' : ''}" data-a="perkbuy" ${s.wax >= M.perkCost(s, perkSel) ? '' : 'disabled'}>Unlock for ${fmt(M.perkCost(s, perkSel))} wax</button>` : `<p class="dim">Needs ${q.req.map(r => M.PERK[r].name).join(' or ')} first.</p>`}</div></div>`;
+      },
+    },
+    more: {
+      sig: () => [prefs.on, prefs.calm, confirmWipe > 0, exportShown, canStore].join(),
+      html: () => `<div class="sec"><h2>Sound</h2><div class="row"><button class="btn sm ${prefs.on ? 'on' : ''}" data-a="sound">Sound ${prefs.on ? 'on' : 'off'}</button><input type="range" id="vol" min="0" max="1" step=".05" value="${prefs.vol}" aria-label="Volume"></div><p class="dim">A gear with n teeth plays the nth undertone, so gears that agree in rhythm also agree in pitch. Records play the drums.</p>
+        <div class="row"><button class="btn sm ${prefs.calm ? 'on' : ''}" data-a="calm">Fewer effects: ${prefs.calm ? 'on' : 'off'}</button></div></div>
+        <div class="sec"><h2>Save</h2><p class="dim">${canStore ? 'The game saves in this browser every ten seconds and plays on for up to 12 hours while you are away. Copy a save code to move to another device or keep a backup.' : 'This browser is blocking storage, so the game cannot save by itself. Copy a save code before you leave.'}</p><div class="row"><button class="btn sm" data-a="export">Copy save code</button><button class="btn sm" data-a="import">Load the code below</button></div><textarea id="code" aria-label="Save code" placeholder="Paste a save code here" spellcheck="false"></textarea></div>
+        <div class="sec"><h2>So far</h2><dl class="kv" data-b="stats"></dl></div>
+        <div class="sec"><h2>How it works</h2><p>A body earns charge on every beat and pays it out when it crosses the meridian. Several bodies on one beat multiply each other.</p><p>Gears that divide one another, like 2, 4, 8 and 16, meet constantly and earn light. Gears that share nothing, like 5, 7 and 9, meet rarely and earn resonance.</p><p>Dragging a body slows time and never loses its charge, so you can rearrange freely. It only restarts the syzygy count.</p></div>
+        <div class="sec"><h2>Start over</h2><div class="row"><button class="btn sm ${confirmWipe ? 'hot' : ''}" data-a="wipe">${confirmWipe ? 'Erase everything? Click again' : 'Erase this save'}</button></div></div>`,
+    },
+  };
+
+  // Live values, refreshed a few times a second without rebuilding the panel.
+  const set = (el, h) => { if (el._h !== h) { el._h = h; el.innerHTML = h; } }, cls = (el, c, on) => el.classList.toggle(c, on);
+  const B = {
+    lvl: (el, i) => set(el, s.bodies[i].lvl ? 'level ' + s.bodies[i].lvl : ''),
+    sub(el, i) { const b = s.bodies[i]; if (!b.lvl) { set(el, +i ? 'A slower, heavier body' : 'A speck of dust, but it counts'); return; } const nm = M.nextMile(b.lvl), g = M.eff(s, b.gear); set(el, b.gear ? `${fmt(M.bodyVal(s, i) * g * M.baseMult(s))} alone, every ${g} beats${nm ? `<br>doubles at level ${nm}` : ''}` : 'Parked. Choose a gear.'); },
+    buy(el, i) { const b = s.bodies[i], n = amtFor(i), c = M.lvlCost(s, i, n), gearless = !b.lvl && !M.freeGears(s).length, can = s.light >= c && !gearless; el.disabled = !can; cls(el, 'can', can); set(el, gearless ? 'Cut a gear first' : (b.lvl ? '+' + n + (n > 1 ? ' levels' : ' level') : 'Buy') + `<small>${fmt(c)} light</small>`); },
+    cut(el) { const ok = s.light >= M.gearCost(s); el.disabled = !ok; cls(el, 'ok', ok); },
+    tun(el, id) { const mx = (s.tun[id] || 0) >= M.TUN[id].max, c = M.tunCost(s, id), can = !mx && s.res >= c; el.disabled = !can; cls(el, 'can', can); set(el, mx ? 'Complete' : fmt(c)); },
+    syz1(el) { const mt = M.mounted(s).length; if (mt < 3) { set(el, 'Mount three bodies to make a syzygy possible.'); return; } const nx = M.nextSyz(s), c = M.cycle(s); if (nx < 0) { set(el, 'As placed, these bodies never all cross together. Drag them or use Align all.'); return; } const e = Math.min(c, M.sinceTouch(s) + nx); set(el, `The next one is in <b>${fmt(nx)} beats</b> (${time(nx / M.tempo(s))}) and pays <b class="sky">${fmt(M.resGain(s, e, mt))} resonance</b>.`); },
+    syz2(el) { const mt = M.mounted(s).length, c = M.cycle(s); if (mt < 3) { set(el, ''); return; } const R = M.resGain(s, c, mt); set(el, `These gears repeat every ${c.toLocaleString('en-US')} beats (${time(c / M.tempo(s))}), worth ${fmt(R)} each time or ${fmt(R / c * M.tempo(s) * 60)} a minute.`); },
+    cell(el) { if (!cellSel) { set(el, '<span class="dim">Select a square to see its interval.</span>'); return; } const [x, y] = cellSel.split(',').map(Number), c = s.atlas[y * 17 + x], iv = M.interval(x, y), nx = M.RANKS.find(r => r > c); set(el, `<b>${x} and ${y}</b>, ratio ${iv.ratio}, ${iv.art} ${iv.name}. Met ${c.toLocaleString('en-US')} times${nx ? `, next rank at ${nx.toLocaleString('en-US')}` : ', fully charted'}. They can meet every ${M.lcm(x, y)} beats.`); },
+    wax1(el) { const g = M.waxGain(s); set(el, g ? `<b class="brass">+${fmt(g)} wax</b><br><span class="dim">+${fmt(g + 1)} at ${fmt(M.waxNext(s))} light</span>` : `<span class="dim">${fmt(s.run)} of ${fmt(M.WAX_AT)} light earned this run</span>`); },
+    press(el) { set(el, s.run < M.WAX_AT ? 'Not enough light yet' : confirmPress ? 'End this run? Click again to press' : `Press record for ${fmt(M.waxGain(s))} wax`); },
+    stargoal(el) { const st = M.STAR[s.star], m = s.mastery[st.id] || 0; set(el, m < 3 ? `Tier ${m + 1} of 3: ${fmt(s.run)} of ${fmt(st.goals[m])} light. ${st.reward}.` : `All tiers done. ${st.reward}.`); },
+    stats(el) { set(el, [['Light earned', fmt(s.total)], ['Beats played', s.beat.toLocaleString('en-US')], ['Tempo', M.tempo(s).toFixed(2) + ' a second'], ['Conjunction base', '×' + M.chordBase(s).toFixed(2) + ' per extra body'], ['Syzygies', fmt(s.syz)], ['Longest undisturbed wait', s.bestSyz.toLocaleString('en-US') + ' beats'], ['Comets greeted', s.comets + (s.comets ? ', best with ' + s.bestComet : '')], ['Records pressed', s.presses]].map(r => `<dt>${r[0]}</dt><dd>${r[1]}</dd>`).join('')); },
+  };
+  let pSig = '', binds = [];
+  function drawPanel(force) {
+    const p = P[tab], sig = tab + p.sig();
+    if (force || sig !== pSig) {
+      const el = $('panel'), f = document.activeElement, fa = f && el.contains(f) && f.getAttribute('data-a'), top = tab === pSig.slice(0, tab.length) ? el.scrollTop : 0;
+      if (tab === 'more' && $('code') && $('code').value && !force) { /* keep typed code */ const v = $('code').value; el.innerHTML = p.html(); $('code').value = v; } else el.innerHTML = p.html();
+      pSig = sig; el.scrollTop = top; binds = [...el.querySelectorAll('[data-b]')].map(n => { const [k, a] = n.dataset.b.split(':'); return () => B[k](n, a); });
+      if (fa) { const n = el.querySelector(`[data-a="${fa}"]`); n && n.focus({ preventScroll: true }); }
+    }
+    binds.forEach(f => f());
+  }
+
+  const ACT = {
+    tab(t) { tab = t; s.seen[t] = 1; confirmPress = confirmWipe = 0; drawTabs(); drawPanel(); },
+    amt(a) { prefs.amt = a; },
+    buy(i) { i = +i; const was = s.bodies[i].lvl, m0 = M.miles(was); if (M.buy(s, i, amtFor(i))) { A.click(); dirty = true; if (M.miles(s.bodies[i].lvl) > m0 && was) burst(i, 18); if (!was && i === 2) toast('Three bodies. Use Align all to line them up at once.'); } },
+    sel(i) { sel = sel === +i ? -1 : +i; },
+    gear(g) { g = +g; const h = s.bodies.findIndex(b => b.gear === g); if (sel < 0) { if (h >= 0) sel = h; else toast('Select a body first, then choose this gear.'); return; } if (h === sel) { sel = -1; return; } if (M.mount(s, sel, g)) { if (prefs.realign && own() > 2) M.align(s); A.click(); dirty = true; } },
+    park() { M.mount(s, sel, 0); dirty = true; },
+    realign() { prefs.realign = !prefs.realign; },
+    cut(g) { if (M.cut(s, +g)) { A.click(); if (sel >= 0) pSig = ''; } },
+    auto() { s.autoOn = !s.autoOn; },
+    tun(id) { if (M.buyTun(s, id)) { A.click(); dirty = true; } },
+    cell(k) { cellSel = k; },
+    star(id) { starSel = id; confirmPress = 0; },
+    press() {
+      if (!confirmPress) { confirmPress = Date.now(); return; } if (Date.now() - confirmPress < 250) return; confirmPress = 0;
+      const g = M.waxGain(s), d = M.press(s, starSel); if (!d) return; sel = -1; dirty = true; wave = { t: performance.now(), n: 6, col: STARCOL[d.star] }; A.syzygy(7, 1); vis.length = 0;
+      toast(`Record No. ${d.id} pressed. ${fmt(g)} wax collected.`); if (!s.slots.includes(d.id)) toast('Your turntables are full. Swap records on the shelf if this one is denser.', 6000); ACT.tab(s.presses === 1 ? 'chart' : 'orbits'); save();
+    },
+    disc(id) { M.playDisc(s, +id); dirty = true; },
+    off(a) { const [id, d] = a.split(',').map(Number), r = s.discs.find(x => x.id === id); r.off = mod((r.off || 0) + d, 48); dirty = true; },
+    melt(id) { M.melt(s, +id); },
+    perk(id) { perkSel = id; },
+    perkbuy() { if (M.buyPerk(s, perkSel)) { A.click(); dirty = true; if (perkSel === 'warm' && own() < 3 && s.runBeats < 200) { M.newRun(s, s.star); } } },
+    sound() { prefs.on = !prefs.on; A.boot(); A.set(prefs.vol, prefs.on); },
+    calm() { prefs.calm = !prefs.calm; },
+    export() { const c = pack(), t = $('code'); t.value = c; t.select(); const p = navigator.clipboard && navigator.clipboard.writeText(c); if (p) p.then(() => toast('Save code copied.'), () => toast('Copy the selected code.')); else toast('Copy the selected code.'); },
+    import() { const o = unpack($('code').value); if (!o) { toast('That is not a Meridian save code. Paste the whole code, starting with MERIDIAN1.'); return; } s = o; sel = -1; dirty = true; pSig = tabSig = ''; vis.length = 0; save(); toast('Save loaded.'); },
+    wipe() { if (!confirmWipe) { confirmWipe = Date.now(); return; } if (Date.now() - confirmWipe < 250) return; confirmWipe = 0; s = M.fresh(); sel = -1; tab = 'orbits'; dirty = true; pSig = tabSig = ''; vis.length = 0; starSel = 'ember'; save(); toast('Erased. A new clockwork begins.'); },
+    begin(snd) { prefs.on = snd !== '0'; A.boot(); A.set(prefs.vol, prefs.on); $('veil').hidden = true; playing = true; demo = null; vis.length = 0; dirty = true; last = performance.now(); save(); },
+    close() { $('veil').hidden = true; A.boot(); },
+  };
+  document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (!b || b.disabled) return; const a = b.getAttribute('data-a'), k = a.indexOf(':'); ACT[k < 0 ? a : a.slice(0, k)](k < 0 ? undefined : a.slice(k + 1)); if (e.detail > 0 && b.blur) b.blur(); if (playing) { drawTabs(); drawPanel(); hud(); } });
+  document.addEventListener('input', e => { if (e.target.id === 'vol') { prefs.vol = +e.target.value; A.boot(); A.set(prefs.vol, prefs.on); } });
+  document.addEventListener('keydown', e => {
+    if (!e.target.matches || e.target.matches('textarea, input')) return;
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.node')) { e.preventDefault(); e.target.dispatchEvent(new MouseEvent('click', { bubbles: true })); return; }
+    if (!playing || !$('veil').hidden || e.repeat) return;
+    if (e.key === ' ' && !e.target.matches('button')) { e.preventDefault(); strike(); } else if (e.key.toLowerCase() === 'a' && !e.ctrlKey && !e.metaKey && !$('align').hidden) align();
+  });
+  function align() { if (M.align(s)) { dirty = true; A.click(); } }
+  $('align').addEventListener('click', e => { align(); if (e.detail) e.target.blur(); });
+  $('strike').addEventListener('pointerdown', e => { e.preventDefault(); A.boot(); strike(); });
+  $('strike').addEventListener('click', e => { if (!e.detail) strike(); });
+
+  let strikeFx = { t: -1e9, ok: true };
+  function strike() { const r = M.strike(s); if (r === 'hit' || r === 'miss') strikeDone(r === 'hit'); else if (r === null && s.star === 'silence') toast('Silence allows no fervor.'); }
+  function strikeDone(ok) { strikeFx = { t: performance.now(), ok }; A.strike(ok); }
+
+  // ---------- Dial ----------
+  const dial = $('dial'), dc = dial.getContext('2d'), score = $('score'), sc = score.getContext('2d');
+  let R = 200, W = 400, dpr = 1, back = null, SW = 400, SH = 100;
+  const vis = [];              // eased radii
+  let parts = [], floats = [], flashes = [], wave = null, cometFx = null;
+  const S = () => demo || s;
+  function size() {
+    dpr = Math.min(2, window.devicePixelRatio || 1); const box = $('dialbox').getBoundingClientRect(), narrow = innerWidth <= 960;
+    W = Math.floor(narrow ? Math.min(box.width, 560) : Math.min(box.width, box.height)); W = Math.max(240, W); R = W / 2;
+    dial.style.width = dial.style.height = W + 'px'; dial.width = dial.height = W * dpr; back = null; sizeScore();
+  }
+  function sizeScore() { const n = Math.max(3, S().bodies.filter(b => b.lvl && b.gear).length), rh = n > 6 ? 15 : 19; SH = n * rh + 24; SW = score.clientWidth || $('left').clientWidth; if (score._n !== n || score.width !== Math.round(SW * dpr)) { score._n = n; score.style.height = SH + 'px'; score.width = Math.round(SW * dpr); score.height = Math.round(SH * dpr); if (innerWidth > 960) requestAnimationFrame(size); } }
+  function backdrop() {
+    back = document.createElement('canvas'); back.width = back.height = W * dpr; const c = back.getContext('2d'); c.scale(dpr, dpr); c.translate(R, R);
+    c.beginPath(); c.arc(0, 0, R - 1, 0, TAU); c.clip();
+    const g = c.createRadialGradient(0, -R * .1, 0, 0, 0, R); g.addColorStop(0, '#23705f'); g.addColorStop(.55, '#175045'); g.addColorStop(1, '#0d352e'); c.fillStyle = g; c.fillRect(-R, -R, W, W);
+    c.lineWidth = .6; c.strokeStyle = 'rgba(190,232,205,.085)';      // guilloché: overlapping eccentric circles, as cut by a rose engine
+    for (let i = 0; i < 72; i++) { const a = i / 72 * TAU; c.beginPath(); c.arc(Math.cos(a) * R * .41, Math.sin(a) * R * .41, R * .41, 0, TAU); c.stroke(); }
+    c.fillStyle = 'rgba(8,35,31,.62)'; c.beginPath(); c.arc(0, 0, R, 0, TAU); c.arc(0, 0, R * .845, 0, TAU, true); c.fill();
+    c.strokeStyle = '#d8ad5f'; c.lineWidth = 1.5; c.beginPath(); c.arc(0, 0, R - 1.5, 0, TAU); c.stroke(); c.lineWidth = .7; c.beginPath(); c.arc(0, 0, R * .845, 0, TAU); c.stroke();
+  }
+  const orbitR = (i, n) => R * (.21 + (.8 - .21) * (n <= 1 ? .5 : i / (Math.max(n, 3) - 1)));
+  const at = (r, a) => [r * Math.sin(a), -r * Math.cos(a)];
+  const easeBeat = f => f - Math.sin(TAU * f) * .09;
+  let drag = null;
+  function angleOf(st, b, i) { if (drag && drag.i === i && drag.kind === 'dial') return drag.a; return mod(st.beat + easeBeat(st.frac) - b.phase, b.gear) / b.gear * TAU; }
+
+  function burst(i, n) { if (prefs.calm) return; const r = vis[i] || R * .5, col = M.BODIES[i].hue; for (let k = 0; k < n; k++) { const a = Math.random() * TAU, v = 20 + Math.random() * 70; parts.push({ x: 0, y: -r, vx: Math.cos(a) * v, vy: Math.sin(a) * v, l: 1, col, z: 1 + Math.random() * 1.6 }); } if (parts.length > 260) parts.splice(0, parts.length - 260); }
+
+  function draw(now, dt) {
+    const st = S(); if (!back) backdrop(); const c = dc; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, dial.width, dial.height); c.drawImage(back, 0, 0); c.setTransform(dpr, 0, 0, dpr, R * dpr, R * dpr);
+    const list = st.bodies.map((b, i) => ({ b, i })).filter(x => x.b.lvl), n = list.length, tp = st.beat + easeBeat(st.frac), binary = st.star === 'binary', col = STARCOL[st.star];
+
+    // Chapter ring: 48 cells for each playing record, or plain minute marks.
+    const discs = st.star === 'silence' ? [] : st.slots.map(id => st.discs.find(d => d.id === id)).filter(Boolean), rings = Math.max(1, discs.length), rw = R * .125 / rings;
+    for (let k = 0; k < rings; k++) { const d = discs[k], r0 = R * .858 + k * rw, h = rw * .82; for (let q = 0; q < 48; q++) { const v = d ? M.discAt(d, st.beat + q) : 0, a = (st.frac < 1 ? easeBeat(st.frac) : 0) - q, th = a / 48 * TAU; if (!v) { const [x, y] = at(r0 + h / 2, th); c.fillStyle = 'rgba(169,196,182,.32)'; c.beginPath(); c.arc(x, y, q % 4 === 0 && !d ? 1.7 : 1, 0, TAU); c.fill(); continue; } c.beginPath(); c.arc(0, 0, r0 + h / 2, th - Math.PI / 2 - .05, th - Math.PI / 2 + .05); c.strokeStyle = STARCOL[d.star]; c.globalAlpha = (.28 + v * .13) * (q === 0 ? 1.4 : 1); c.lineWidth = h * Math.min(1, .35 + v * .17); c.stroke(); c.globalAlpha = 1; } }
+
+    // Meridian.
+    const fl = flashes.length ? flashes[flashes.length - 1] : null, fk = fl ? Math.max(0, 1 - (now - fl.t) / 420) : 0, crossN = fl ? fl.n : 0;
+    c.strokeStyle = '#ff7a59'; c.lineCap = 'round'; c.globalAlpha = .85; c.lineWidth = 1.6 + (crossN > 1 ? fk * crossN * 1.1 : 0); c.beginPath(); c.moveTo(0, -R * .1); c.lineTo(0, -R * .985); if (binary) { c.moveTo(0, R * .1); c.lineTo(0, R * .985); } c.stroke(); c.globalAlpha = 1;
+    c.fillStyle = '#ff7a59'; c.beginPath(); c.moveTo(-5, -R + 2); c.lineTo(5, -R + 2); c.lineTo(0, -R * .945); c.fill();
+
+    // Orbits, charge trails and bodies.
+    list.forEach((x, k) => {
+      const { b, i } = x, tr = orbitR(k, n); vis[i] = vis[i] == null ? tr : vis[i] + (tr - vis[i]) * Math.min(1, dt * 6); const r = vis[i], hue = M.BODIES[i].hue, held = drag && drag.i === i, on = sel === i || hover === i || held;
+      c.strokeStyle = on ? hue : 'rgba(216,173,95,.34)'; c.globalAlpha = on ? .8 : 1; c.lineWidth = on ? 1.3 : .8; c.beginPath(); c.arc(0, 0, r, 0, TAU); c.stroke(); c.globalAlpha = 1;
+      if (!b.gear) { const [px, py] = at(r, Math.PI * .75); c.globalAlpha = .4; c.fillStyle = hue; c.beginPath(); c.arc(px, py, 5, 0, TAU); c.fill(); c.globalAlpha = 1; return; }
+      c.fillStyle = on ? hue : 'rgba(242,234,211,.3)'; for (let q = 0; q < b.gear; q++) { const [tx, ty] = at(r, q / b.gear * TAU); c.beginPath(); c.arc(tx, ty, on ? 1.9 : 1.1, 0, TAU); c.fill(); }
+      const a = angleOf(st, b, i), eg = M.eff(st, b.gear), ch = Math.min(1, (tp - b.last) / eg), span = ch * eg / b.gear * TAU, segs = 14;
+      for (let q = 0; q < segs; q++) { c.globalAlpha = .55 * Math.pow(1 - q / segs, 1.5); c.strokeStyle = hue; c.lineWidth = (2 + ch * 3.2) * (1 - q / segs * .7); c.beginPath(); const e1 = a - span * q / segs - Math.PI / 2, e0 = a - span * (q + 1) / segs - Math.PI / 2; c.arc(0, 0, r, e0, e1 + .008); c.stroke(); }
+      c.globalAlpha = 1; const [px, py] = at(r, a), z = Math.max(4, Math.min(R * .032, R * (.017 + .0022 * i))) + ch * 1.6;
+      if (held) { c.fillStyle = hue; c.globalAlpha = .22; c.beginPath(); c.arc(px, py, z + 11, 0, TAU); c.fill(); c.globalAlpha = 1; }
+      const g = c.createRadialGradient(px - z * .35, py - z * .4, z * .1, px, py, z * 1.05); g.addColorStop(0, '#fff'); g.addColorStop(.35, hue); g.addColorStop(1, shade(hue)); c.fillStyle = g; c.beginPath(); c.arc(px, py, z, 0, TAU); c.fill(); c.strokeStyle = 'rgba(8,35,31,.8)'; c.lineWidth = 1; c.stroke(); x.px = px; x.py = py;
+    });
+
+    // Conjunction links.
+    if (fl && fl.n > 1 && fk > 0) { const rs = fl.ids.map(i => vis[i] || 0); c.strokeStyle = '#fff3d0'; c.globalAlpha = fk; c.lineWidth = 2 + fl.n; c.beginPath(); c.moveTo(0, -Math.min(...rs)); c.lineTo(0, -Math.max(...rs)); c.stroke(); for (const r of rs) { c.lineWidth = 1.5; c.beginPath(); c.arc(0, -r, 8 + (1 - fk) * 16, 0, TAU); c.stroke(); } c.globalAlpha = 1; }
+
+    // Star with fervor ring.
+    const pulse = 1 + fk * .06 * Math.min(5, crossN), sr = R * .072 * pulse, sg = c.createRadialGradient(0, 0, 0, 0, 0, sr * 2.4); sg.addColorStop(0, col); sg.addColorStop(.42, col + 'aa'); sg.addColorStop(1, col + '00'); c.fillStyle = sg; c.beginPath(); c.arc(0, 0, sr * 2.4, 0, TAU); c.fill();
+    c.fillStyle = st.star === 'eclipse' ? '#1a1430' : '#fff6dc'; c.beginPath(); c.arc(0, 0, sr * .72, 0, TAU); c.fill(); if (st.star === 'eclipse') { c.strokeStyle = col; c.lineWidth = 2; c.stroke(); }
+    if (st.fervor > .005) { c.strokeStyle = '#ff7a59'; c.lineWidth = 3; c.beginPath(); c.arc(0, 0, R * .125, -Math.PI / 2, -Math.PI / 2 + TAU * st.fervor); c.stroke(); }
+    const sk = 1 - (now - strikeFx.t) / 300; if (sk > 0) { c.strokeStyle = strikeFx.ok ? '#fff3d0' : '#ff7a59'; c.globalAlpha = sk; c.lineWidth = 3; c.beginPath(); c.arc(0, 0, R * (.1 + (1 - sk) * (strikeFx.ok ? .12 : .04)), 0, TAU); c.stroke(); c.globalAlpha = 1; }
+
+    // Comet spirals in and reaches the meridian on its beat.
+    if (st.comet) { const u = Math.max(0, Math.min(1, (st.beat + st.frac - st.comet.born) / (st.comet.beat - st.comet.born))), f = v => at(R * (1.02 - .3 * v), -(1 - v) * Math.PI * 1.5); for (let q = 14; q >= 0; q--) { const v = Math.max(0, u - q * .009), [x, y] = f(v); c.globalAlpha = (1 - q / 15) * .7; c.fillStyle = '#c8f0fa'; c.beginPath(); c.arc(x, y, 6 * (1 - q / 17), 0, TAU); c.fill(); } c.globalAlpha = 1; const [x, y] = f(u); c.fillStyle = '#c8f0fa'; c.font = `400 14px ${FT}`; c.textAlign = 'center'; c.fillText(st.comet.beat - st.beat, x * .9, y * .9 + 5); }
+
+    if (wave) { const k = (now - wave.t) / 1500; if (k > 1) wave = null; else { c.save(); c.beginPath(); c.arc(0, 0, R - 2, 0, TAU); c.clip(); c.strokeStyle = wave.col; for (let q = 0; q < (prefs.calm ? 1 : 4); q++) { const kk = k - q * .09; if (kk < 0) continue; c.globalAlpha = Math.max(0, 1 - kk) * .8; c.lineWidth = (1 - kk) * 7; c.beginPath(); c.arc(0, 0, R * 1.1 * (1 - Math.pow(1 - kk, 3)), 0, TAU); c.stroke(); } c.restore(); if (wave.text) { c.globalAlpha = Math.min(1, (1 - k) * 2.2); c.textAlign = 'center'; c.lineWidth = 7; c.strokeStyle = 'rgba(8,35,31,.8)'; c.lineJoin = 'round'; c.font = `400 ${Math.round(R * .13)}px ${FD}`; c.strokeText('Syzygy', 0, R * .36); c.fillStyle = '#f2ead3'; c.fillText('Syzygy', 0, R * .36); c.font = `400 ${Math.round(R * .065)}px ${FT}`; c.strokeText(wave.text, 0, R * .45); c.fillStyle = '#8fd0e0'; c.fillText(wave.text, 0, R * .45); c.globalAlpha = 1; } } }
+
+    parts = parts.filter(q => (q.l -= dt * 1.7) > 0); for (const q of parts) { q.x += q.vx * dt; q.y += q.vy * dt; q.vx *= .97; q.vy *= .97; c.globalAlpha = q.l; c.fillStyle = q.col; c.beginPath(); c.arc(q.x, q.y, q.z, 0, TAU); c.fill(); } c.globalAlpha = 1;
+    floats = floats.filter(q => now - q.t < 1100); c.textAlign = 'left'; for (const q of floats) { const k = (now - q.t) / 1100; c.globalAlpha = Math.min(1, (1 - k) * 2); c.font = `${q.b ? 700 : 400} ${q.z}px ${FT}`; c.lineWidth = 4; c.lineJoin = 'round'; c.strokeStyle = 'rgba(11,45,40,.75)'; c.strokeText(q.s, 14, q.y - k * 22); c.fillStyle = q.col; c.fillText(q.s, 14, q.y - k * 22); } c.globalAlpha = 1;
+    while (flashes.length && now - flashes[0].t > 500) flashes.shift();
+    dial._list = list;
+  }
+  const FT = "'Alegreya Sans', 'Gill Sans', sans-serif", FD = "'Federo', 'Gill Sans', sans-serif";
+  const shade = (() => { const m = {}; return h => m[h] || (m[h] = '#' + [1, 3, 5].map(k => Math.round(parseInt(h.substr(k, 2), 16) * .55).toString(16).padStart(2, '0')).join('')); })();
+
+  // ---------- Score strip ----------
+  const LAB = 86; let cw = 18;
+  function rows() { return S().bodies.map((b, i) => ({ b, i })).filter(x => x.b.lvl && x.b.gear); }
+  function drawScore(now) {
+    const st = S(), c = sc, L = rows(), nr = Math.max(3, L.length), rh = (SH - 24) / nr, cols = Math.max(16, Math.min(48, Math.floor((SW - LAB) / 18))); cw = (SW - LAB) / cols; const f = easeBeat(st.frac), x0 = LAB + cw * 1.5;
+    c.setTransform(dpr, 0, 0, dpr, 0, 0); c.fillStyle = '#08231f'; c.fillRect(0, 0, SW, SH); c.save(); c.beginPath(); c.rect(LAB, 0, SW - LAB, SH); c.clip();
+    for (let q = -2; q <= cols; q++) {
+      const beat = st.beat + q, x = x0 + (q - f) * cw; const hit = L.filter(o => M.crosses(st, o.b, beat)), n = hit.length, gh = n || true ? M.ghosts(st, beat) : 0;
+      if (mod(beat, 4) === 0) { c.fillStyle = 'rgba(169,196,182,.13)'; c.fillRect(x - .5, 4, 1, SH - 22); }
+      if (st.comet && st.comet.beat === beat) { c.fillStyle = 'rgba(143,208,224,.3)'; c.fillRect(x - cw / 2, 0, cw, SH); }
+      if (n > 1) { const all = n === L.length && n > 2; c.fillStyle = all ? '#ff7a59' : '#f2ead3'; c.globalAlpha = q < 0 ? .15 : all ? .75 : .1 + n * .07; const a = 4 + (L.indexOf(hit[0]) + .5) * rh, b = 4 + (L.indexOf(hit[n - 1]) + .5) * rh; c.fillRect(x - (all ? 2 : 1.5), a, all ? 4 : 3, b - a); c.globalAlpha = 1; }
+      for (const o of hit) { const y = 4 + (L.indexOf(o) + .5) * rh, z = Math.min(6.5, rh * .34, cw * .42); c.globalAlpha = q < 0 || (q === 0 && f > .3) ? .35 : 1; c.fillStyle = M.BODIES[o.i].hue; c.beginPath(); c.arc(x, y, z, 0, TAU); c.fill(); }
+      c.globalAlpha = q < 0 ? .3 : 1; if (gh) { c.fillStyle = '#d8ad5f'; const h = Math.min(13, 2 + gh * 1.6); c.fillRect(x - cw * .3, SH - 3 - h, cw * .6, h); } c.globalAlpha = 1;
+    }
+    c.fillStyle = '#ff7a59'; c.fillRect(x0 - 1, 0, 2, SH); c.restore();
+    c.textAlign = 'left'; c.textBaseline = 'middle'; L.forEach((o, k) => { const y = 4 + (k + .5) * rh; if ((drag && drag.i === o.i) || hover === o.i) { c.fillStyle = 'rgba(242,234,211,.09)'; c.fillRect(0, y - rh / 2, SW, rh); } c.font = `400 ${rh > 16 ? 14.5 : 13}px ${FT}`; c.fillStyle = M.BODIES[o.i].hue; c.fillText(M.BODIES[o.i].name, 8, y + .5); c.textAlign = 'right'; c.fillStyle = '#a9c4b6'; c.fillText(o.b.gear, LAB - 10, y + .5); c.textAlign = 'left'; });
+    if (st.slots.length && st.star !== 'silence') { c.font = `400 13px ${FT}`; c.fillStyle = '#d8ad5f'; c.fillText('Records', 8, SH - 9); } c.textBaseline = 'alphabetic';
+  }
+
+  // ---------- Dragging ----------
+  let hover = -1;
+  function pick(e) { const r = dial.getBoundingClientRect(), x = e.clientX - r.left - R, y = e.clientY - r.top - R; let best = null, bd = e.pointerType === 'touch' ? 30 : 20; for (const o of dial._list || []) { if (o.px == null || !o.b.gear) continue; const d = Math.hypot(o.px - x, o.py - y); if (d < bd) { bd = d; best = o; } } return { x, y, o: best }; }
+  dial.addEventListener('pointerdown', e => { if (!playing) return; e.preventDefault(); A.boot(); const p = pick(e); if (p.o) startDrag(e, dial, { kind: 'dial', i: p.o.i, a: angleOf(s, p.o.b, p.o.i) }); else if (Math.hypot(p.x, p.y) < R) strike(); });
+  dial.addEventListener('pointermove', e => {
+    if (!playing) return; if (drag && drag.kind === 'dial') { const p = pick(e), b = s.bodies[drag.i]; const a = mod(Math.atan2(p.x, -p.y), TAU), k = Math.round(a / TAU * b.gear); drag.a = mod(k, b.gear) / b.gear * TAU; drag.moved = true; } else { const p = pick(e); hover = p.o ? p.o.i : -1; dial.className = p.o ? 'grab' : ''; }
+  });
+  dial.addEventListener('pointerleave', () => { if (!drag) hover = -1; });
+  const rowAt = e => { const r = score.getBoundingClientRect(), L = rows(), rh = (SH - 24) / Math.max(3, L.length), k = Math.floor((e.clientY - r.top - 4) / rh); return L[k]; };
+  score.addEventListener('pointerdown', e => { if (!playing) return; const o = rowAt(e); if (!o) return; e.preventDefault(); A.boot(); startDrag(e, score, { kind: 'score', i: o.i, x: e.clientX, ph: o.b.phase }); });
+  score.addEventListener('pointermove', e => { if (!playing) return; if (drag && drag.kind === 'score') { M.setPhase(s, drag.i, drag.ph + Math.round((e.clientX - drag.x) / cw)); if (Math.abs(e.clientX - drag.x) > 4) drag.moved = true; } else { const o = rowAt(e); hover = o ? o.i : -1; } });
+  score.addEventListener('pointerleave', () => { if (!drag) hover = -1; });
+  function startDrag(e, el, d) { drag = d; d.base = M.average(s, { max: 480 }); d.gear = s.bodies[d.i].gear; d.phase0 = s.bodies[d.i].phase; d.touch0 = s.touch; hover = d.i; M.setHold(d.i); try { el.setPointerCapture(e.pointerId); } catch (x) { } dial.className = d.kind === 'dial' ? 'grabbing' : ''; }
+  function dialPhase() { const b = s.bodies[drag.i]; if (drag.kind === 'dial' && drag.moved) M.setPhase(s, drag.i, s.beat + Math.round(s.frac) - Math.round(drag.a / TAU * b.gear)); }
+  function endDrag() { if (!drag) return; dialPhase(); if (!drag.moved || s.bodies[drag.i].phase === drag.phase0) s.touch = drag.touch0; M.setHold(-1); drag = null; hover = -1; dial.className = ''; dirty = true; }
+  addEventListener('pointerup', endDrag); addEventListener('pointercancel', endDrag); addEventListener('blur', endDrag);
+
+  // ---------- Events from the engine ----------
+  function show(ev, now) {
+    const tempo = M.tempo(s);
+    if (ev.n) {
+      flashes.push({ t: now, n: ev.n, ids: ev.ids }); ev.ids.forEach(i => { A.pluck(M.eff(S(), S().bodies[i].gear), i, ev.n, tempo); burst(i, Math.min(9, 1 + ev.n * 2)); });
+      const top = Math.max(...ev.ids.map(i => vis[i] || R * .5)); if (tempo < 5 || ev.n > 2) floats.push({ t: now, s: '+' + fmt(ev.pay) + (ev.n > 1 ? `  ${ev.n} together` : ''), y: -top + 5, z: Math.min(22, 14 + ev.n * 1.5), b: ev.n > 2, col: ev.n > 1 ? '#fff3d0' : '#cfe3d6' }); if (floats.length > 6) floats.shift();
+    }
+    S().slots.forEach((id, k) => { const d = S().discs.find(x => x.id === id); if (d && S().star !== 'silence') A.record(k, M.discAt(d, ev.beat)); });
+    if (demo) { if (ev.syz) wave = { t: now, n: ev.n, col: '#f2ead3' }; return; }
+    if (ev.strike) strikeDone(true); if (ev.miss) strikeDone(false);
+    if (ev.syz && (ev.syz.e > 30 || tempo < 3 || !wave)) { wave = { t: now, n: ev.syz.n, col: '#f2ead3', text: `+${fmt(ev.syz.R)} resonance after ${ev.syz.e.toLocaleString('en-US')} beats` }; A.syzygy(ev.syz.n, Math.min(1, ev.syz.e / 1000)); }
+    if (ev.cometNew) { A.comet(1); }
+    if (ev.comet) { if (ev.comet.n) { A.comet(ev.comet.n); toast(`${ev.comet.n === 1 ? 'One body' : ev.comet.n + ' bodies'} greeted the comet: +${fmt(ev.comet.light)} light.`); wave = wave || { t: now, n: 3, col: '#8fd0e0' }; } else toast('The comet passed with no one on the meridian.'); }
+    if (ev.ranks && ev.ranks.length) { const r = ev.ranks.find(x => x[2] === 1); if (r && s.presses < 2) { const iv = M.interval(r[0], r[1]); toast(`Charted: gears ${r[0]} and ${r[1]}, ${iv.art} ${iv.name}.`); } dirty = true; }
+    if (ev.mastery) { toast(`${ev.mastery[0].name}, tier ${ev.mastery[1]} complete. ${ev.mastery[0].reward}.`, 7000); dirty = true; }
+    if (ev.drift) dirty = true;
+    if (ev.won) win();
+  }
+  function win() { save(); veil(`<h2>The Great Year</h2><p>Nine bodies set out together ${M.GREAT_YEAR.toLocaleString('en-US')} beats ago. Nobody touched them, and now they stand on one line again.</p><p class="dim">It took ${s.presses} records, ${fmt(s.syz)} syzygies and ${fmt(s.total)} light.</p><div class="row"><button class="btn can" data-a="close">Keep the clockwork running</button></div>`); }
+  function veil(h) { $('veil').innerHTML = `<div class="card" role="dialog" aria-modal="true">${h}</div>`; $('veil').hidden = false; $('veil').className = demo ? 'intro' : ''; const b = $('veil').querySelector('button'); b && b.focus({ preventScroll: true }); }
+
+  // ---------- HUD ----------
+  let hudT = 0, goalH = '';
+  function hud() {
+    if (dirty) { avg = M.average(s); dirty = false; }
+    $('light').textContent = fmt(s.light); const fm = M.fervorMult(s); $('rate').textContent = fmt(avg * M.tempo(s) * fm);
+    $('resbox').hidden = !s.resTotal; $('waxbox').hidden = !s.waxTotal; $('res').textContent = fmt(s.res); $('wax').textContent = fmt(s.wax);
+    $('fervx').textContent = 'light ×' + fm.toFixed(2); $('align').hidden = own() < 3;
+    const g = goal(); if (g !== goalH) { goalH = g; $('goal').innerHTML = g; }
+    let h = ''; if (drag) { const b = s.bodies[drag.i], v = M.average(s, { max: 480 }), d = drag.base ? v / drag.base - 1 : 0, meets = rows().filter(o => o.i !== drag.i && mod(o.b.phase - b.phase, M.gcd(o.b.gear, b.gear)) === 0); h = `<b style="color:${M.BODIES[drag.i].hue}">${M.BODIES[drag.i].name}</b>, gear ${b.gear}<br>${meets.length ? 'Meets ' + meets.map(o => M.BODIES[o.i].name).join(', ') : 'Meets no one from here'}<small>Average light ${d >= 0 ? '+' : ''}${(d * 100).toFixed(0)}%. Time is slowed.</small>`; }
+    else { const nx = own() > 2 ? M.nextSyz(s) : 0; if (nx > 0 && M.cycle(s) >= 100) h = `<small>Undisturbed for ${M.sinceTouch(s).toLocaleString('en-US')} beats<br>Syzygy in ${nx.toLocaleString('en-US')} beats, ${time(nx / M.tempo(s))}</small>`; }
+    const slim = innerWidth <= 960; if (slim && s.comet && !drag) h = '';   // one shared note line on phones
+    set($('hint'), h);
+    set($('cometnote'), s.comet && !(slim && drag) ? `A comet crosses in ${s.comet.beat - s.beat} beats. ${rows().filter(o => M.crosses(s, o.b, s.comet.beat)).length} of ${rows().length} bodies will meet it.` : '');
+  }
+
+  // ---------- Loop ----------
+  let last = performance.now(), saveT = 0, autoT = 0;
+  function advance(now) {
+    let dt = (now - last) / 1000; last = now; if (dt <= 0) return 0;
+    if (demo) { demo.frac += Math.min(dt, .1) * 2.4; while (demo.frac >= 1) { demo.frac--; show(M.step(demo), now); } return Math.min(dt, .1); }
+    if (!playing) return dt; s.played += dt;
+    if (dt > 5) { M.setHold(-1); drag = null; const w0 = s.won, r = M.offline(s, dt); dirty = true; back2(r, w0); return .05; }
+    if (drag) { dialPhase(); dt *= .25; }
+    s.frac += dt * M.tempo(s); while (s.frac >= 1) { s.frac--; show(M.step(s), now); if (drag) dialPhase(); }
+    return dt;
+  }
+  function back2(r, wonBefore) { if (s.won && !wonBefore) win(); else if (r.seconds > 60) away(r); }
+  function away(r) { if (!r.light && !r.res) return; if (!$('veil').hidden) return; veil(`<h2>While you were away</h2><p>The clockwork ran for ${time(r.seconds)}, ${r.beats.toLocaleString('en-US')} beats.</p><p>It earned <b class="brass">${fmt(r.light)} light</b>${r.res ? ` and <b class="sky">${fmt(r.res)} resonance</b>` : ''}.</p><div class="row"><button class="btn can" data-a="close">Continue</button></div>`); }
+  function tick(now) {
+    if (now - autoT > 500) { autoT = now; if (playing && M.auto(s)) dirty = true; if (confirmPress && Date.now() - confirmPress > 4000) confirmPress = 0; if (confirmWipe && Date.now() - confirmWipe > 4000) confirmWipe = 0; }
+    if (now - saveT > 10000) { saveT = now; save(); }
+  }
+  function frame(now) { const wd = Math.min(.1, (now - last) / 1000); advance(now); tick(now); sizeScore(); draw(now, wd); drawScore(now); $('fervfill').style.transform = `scaleX(${s.fervor})`; if (playing && now - hudT > 120) { hudT = now; hud(); drawTabs(); drawPanel(); } requestAnimationFrame(frame); }
+  setInterval(() => { if (document.hidden) { const n = performance.now(); advance(n); tick(n); } }, 1000);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { endDrag(); save(); } }); addEventListener('pagehide', save); addEventListener('resize', size);
+
+  function demoState() { const d = M.fresh(); [[5, 2], [4, 3], [6, 4], [3, 6], [2, 8], [1, 12]].forEach((g, i) => { d.bodies[i].lvl = g[0]; d.bodies[i].gear = g[1]; d.bodies[i].phase = 0; }); d.beat = 17; d.bodies.forEach(b => { b.last = b.gear ? 17 - 17 % b.gear : 0; }); d.discs = [{ id: 1, cells: Array.from({ length: 48 }, (_, i) => i % 12 === 0 ? 3 : i % 4 === 0 ? 2 : i % 3 === 0 ? 1 : 0), off: 0, star: 'ember', gears: [] }]; d.slots = [1]; return d; }
+
+  function start(data) {
+    const sv = data && data.s ? data : read();
+    if (sv && sv.s) {
+      s = M.load(sv.s); Object.assign(prefs, sv.prefs || {}); playing = true; A.set(prefs.vol, prefs.on);
+      const gone = (Date.now() - (s.saved || Date.now())) / 1000; if (gone > 10) { const w0 = s.won, r = M.offline(s, gone); back2(r, w0); }
+      const wake = () => { A.boot(); removeEventListener('pointerdown', wake); removeEventListener('keydown', wake); }; addEventListener('pointerdown', wake); addEventListener('keydown', wake);
+    } else {
+      s = M.fresh(); demo = demoState();
+      veil(`<h1>Meridian</h1><p>Bodies circle a star. Each time one crosses the red line it pays you light. When several cross on the same beat, they multiply each other.</p><p class="dim">You choose their gears, so you write the rhythm. Later you can press a whole run onto a record, and it will play along with the next one.</p><div class="row"><button class="btn can" data-a="begin:1">Begin with sound</button><button class="btn" data-a="begin:0">Begin muted</button></div>`);
+    }
+    size(); drawTabs(); drawPanel(); hud(); if (document.fonts && document.fonts.ready) document.fonts.ready.then(size); requestAnimationFrame(t => { last = t; frame(t); });
+  }
+  window.__meridian = { get s() { return s; }, M, size, frame: advance };
+  const hot = window.claude && window.claude.hot;
+  try { if (hot && hot.snapshot) hot.snapshot(() => playing ? { s, prefs } : {}); } catch (e) { }
+  if (hot && hot.ready) hot.ready(start); else start(hot && hot.data);
+})();
+</script>
+</body>
+</html>
